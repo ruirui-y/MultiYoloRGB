@@ -1,0 +1,136 @@
+r"""严格核对：文档里的 NME 数字，能不能在"汇总级"CSV 里查到。
+
+只认三类真值（不认 per_image 的单帧数值，那太容易撞上）：
+    summary.csv          的 nme 列
+    same_frames_summary  的 nme_common 列（共同命中交集复算）
+    *.csv                的 nme / delta_pct / hits / matched 列
+
+md5 单独核：文档里写的 32 位十六进制，去 train_weight 与改造起点目录比。
+"""
+from __future__ import annotations
+
+import csv
+import hashlib
+import re
+from pathlib import Path
+
+REPO = Path(r"H:\YJJ\Yolo_RGBD\MultiYoloRGB")
+DOCS = REPO / "docs"
+DOC_FILES = [
+    DOCS / "02-Multi-YOLO-RGB.md",
+    DOCS / "03-YOLO26-自生成深度对比.md",
+    DOCS / "04-腹部实验-全部实验记录.md",
+    DOCS / "05-手心实验-全部实验记录.md",
+]
+
+NME_COLUMNS = (
+    "nme", "nme_common", "nme_mean", "nme_avg", "value",
+    "nme_matched_only",          # 只算命中帧
+    "paired_original_nme",       # 配对帧上的原模型
+    "paired_l1_half_nme",        # 配对帧上的 ×0.5
+    "vs_l1_ref_nme", "vs_l1_case_nme",
+    "vs_original_ref_nme", "vs_original_case_nme",
+)
+SKIP_LINE_HINTS = ("python", ".venv", "clip(", "http", "runs/", "train_weight/")
+
+
+def collect_nme() -> set[float]:
+    """收集所有汇总级 NME 数值。"""
+    values: set[float] = set()
+    for path in (REPO / "runs").rglob("*.csv"):
+        if path.name == "per_image.csv":
+            continue
+        try:
+            rows = list(csv.DictReader(open(path, encoding="utf-8-sig")))
+        except Exception:  # noqa: BLE001
+            continue
+        for row in rows:
+            for column in NME_COLUMNS:
+                raw = row.get(column)
+                if raw in (None, ""):
+                    continue
+                try:
+                    values.add(float(raw))
+                except ValueError:
+                    continue
+            # 有的表把数值放在无名列，只认 nme 相关列，避免误收
+    return values
+
+
+def collect_md5() -> set[str]:
+    pool: set[str] = set()
+    for directory in (REPO / "train_weight", REPO / "yolo11_4ch", REPO / "yolo26_4ch"):
+        if not directory.is_dir():
+            continue
+        for path in directory.glob("*.pt"):
+            pool.add(hashlib.md5(path.read_bytes()).hexdigest())
+    return pool
+
+
+def hit(number: float, pool: set[float], decimals: int) -> bool:
+    """文档用截断写法，CSV 显示用四舍五入——两种都算对上。"""
+    target = round(number, decimals)
+    for value in pool:
+        if round(value, decimals) == target:
+            return True
+        # 截断比较（避免浮点误差，先放大再取整）
+        scale = 10 ** decimals
+        if int(value * scale) == int(round(number * scale)):
+            return True
+    return False
+
+
+def main() -> None:
+    nme_pool = collect_nme()
+    md5_pool = collect_md5()
+    print(f"汇总级 NME 真值：{len(nme_pool)} 个")
+    print(f"权重 md5 真值：{len(md5_pool)} 个\n")
+
+    total = ok = 0
+    misses: list[tuple[str, int, str]] = []
+    for doc in DOC_FILES:
+        for lineno, line in enumerate(doc.read_text(encoding="utf-8").splitlines(), start=1):
+            if any(hint in line for hint in SKIP_LINE_HINTS):
+                continue
+            for match in re.finditer(r"(?<![\d.])0\.\d{4,6}(?![\d])", line):
+                raw = match.group(0)
+                decimals = len(raw.split(".")[1])
+                total += 1
+                if hit(float(raw), nme_pool, decimals):
+                    ok += 1
+                else:
+                    misses.append((doc.name, lineno, raw))
+
+    print(f"NME 数字 {total} 个：对上 {ok} 个，对不上 {len(misses)} 个\n")
+    if misses:
+        grouped: dict[str, list[str]] = {}
+        for name, lineno, raw in misses:
+            grouped.setdefault(raw, []).append(f"{name}:{lineno}")
+        for raw, places in sorted(grouped.items(), key=lambda kv: -len(kv[1])):
+            print(f"  对不上 {raw}  ×{len(places)}  {', '.join(places[:5])}"
+                  + (" ..." if len(places) > 5 else ""))
+
+    # md5 核对
+    print("\nmd5 核对：")
+    md5_total = md5_ok = 0
+    for doc in DOC_FILES:
+        for lineno, line in enumerate(doc.read_text(encoding="utf-8").splitlines(), start=1):
+            for match in re.finditer(r"\b([0-9a-f]{32})\b", line):
+                md5_total += 1
+                if match.group(1) in md5_pool:
+                    md5_ok += 1
+                else:
+                    print(f"  对不上 {match.group(1)}  {doc.name}:{lineno}")
+            # 文档里常见前 12/16 位缩写
+            for match in re.finditer(r"`([0-9a-f]{12,16})…`", line):
+                md5_total += 1
+                prefix = match.group(1)
+                if any(value.startswith(prefix) for value in md5_pool):
+                    md5_ok += 1
+                else:
+                    print(f"  对不上缩写 {prefix}  {doc.name}:{lineno}")
+    print(f"  共 {md5_total} 个，对上 {md5_ok} 个")
+
+
+if __name__ == "__main__":
+    main()
