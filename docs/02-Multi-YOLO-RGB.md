@@ -1,4 +1,4 @@
-﻿# 02 手背实验：11 到底从深度里拿了什么（人话版）
+# 02 手背实验：11 到底从深度里拿了什么（人话版）
 
 > **先说结论**：三代模型加深度，v8 和 26 都变准了（−17.6% / −25.5%），唯独 11 加了深度几乎没变化（+1.6%）。
 > 查下来发现：11 根本没在读深度的"形状"，它只把深度当成**一张可以调亮暗的底色**，而且亮暗方向还用反了。
@@ -417,7 +417,7 @@ YOLOv8、YOLO11、YOLO26，三个版本、同样的 n 规模。官方只给这�
 
 **做法 B：改初始化（第 4 通道权重置零）**——把"听深度"的 144 个权重清零，让训练自己长。重训 69 轮：
 
-| 输入 | 命中 | 误差（共同 89 张，出处见 ecompute_common_subsets.py 生成的 uns/test_w4zero_model/same_frames_summary.csv） | 相对真实 |
+| 输入 | 命中 | 误差（共同 89 张，出处见 `recompute_common_subsets.py` 生成的 `runs/test_w4zero_model/same_frames_summary.csv`） | 相对真实 |
 |---|---|---|---|
 | **真实深度** | 92 | **0.059770** | — |
 | 填 100 | 96 | 0.058733 | −2.3% |
@@ -731,20 +731,220 @@ NME：关键点像素误差 ÷ 标注框对角线，只算 visibility>0 的点�
 
 ## 附录 C：复现
 
-| 想重跑什么 | 脚本 | 产物 |
+### C.0 准备（所有命令都在这个前提下跑）
+
+```powershell
+cd /d H:\YJJ\Yolo_RGBD\MultiYoloRGB
+set PY=.venv\Scripts\python.exe
+set HB=H:\YJJ\Yolo_RGBD\Resource\hand_back\datasets
+set SC=H:\YJJ\Yolo_RGBD\yolov8_rgbd_detection\YJJ_Pose_Scripts
+set W4=H:\YJJ\Yolo_RGBD\yolov8_rgbd_detection\YJJ_Pose_Scripts\weights\4ch
+```
+
+`%HB%\hand` 是训练集（52/11/12），`%HB%\hand_common` 是跨人测试集（100 张，所有论文数字都来自它）。
+
+### C.1 五个基础模型
+
+**3 通道的三个（注意：`train_rgb_pose.py` 没有 `--name`）**
+
+它内部写死了输出目录 `runs/pose/train_pose_rgb_3ch`，所以**每训完一个必须先改名再训下一个**，
+否则会互相覆盖（项目里那个目录现在留的是 11 的结果）：
+
+```powershell
+rem 第 1 遍：v8
+%PY% %SC%\03_train\train_rgb_pose.py --data %HB%\hand\rgb\data_rgb.yaml ^
+  --weights weights\yolov8n-pose.pt --fliplr 0.0 --patience 20
+copy H:\YJJ\Yolo_RGBD\yolov8_rgbd_detection\runs\pose\train_pose_rgb_3ch\weights\best.pt train_weight\yolov8n_rgb_3ch.pt
+
+rem 第 2 遍：11
+%PY% %SC%\03_train\train_rgb_pose.py --data %HB%\hand\rgb\data_rgb.yaml ^
+  --weights weights\yolo11n-pose.pt --fliplr 0.0 --patience 20
+copy H:\YJJ\Yolo_RGBD\yolov8_rgbd_detection\runs\pose\train_pose_rgb_3ch\weights\best.pt train_weight\yolo11n_rgb_3ch.pt
+
+rem 第 3 遍：26
+%PY% %SC%\03_train\train_rgb_pose.py --data %HB%\hand\rgb\data_rgb.yaml ^
+  --weights weights\yolo26n-pose.pt --fliplr 0.0 --patience 20
+copy H:\YJJ\Yolo_RGBD\yolov8_rgbd_detection\runs\pose\train_pose_rgb_3ch\weights\best.pt train_weight\yolo26n_rgb_3ch.pt
+```
+
+**4 通道的三个（有 `--name`，不会覆盖）**
+
+起点必须用"官方 3 通道机械改造成的 4 通道"，不是训练过的权重：
+
+```powershell
+rem 11 与 26（这两个子目录对应的训练名与项目里现存的一致）
+%PY% %SC%\03_train\train_rgbd_pose.py --data %HB%\hand\rgbd\data_rgbd.yaml ^
+  --weights yolo11_4ch\yolo11n-pose_4ch.pt --fliplr 0.0 --patience 20 --name train_yolo11_rgbd_4ch
+
+%PY% %SC%\03_train\train_rgbd_pose.py --data %HB%\hand\rgbd\data_rgbd.yaml ^
+  --weights yolo26_4ch\yolo26n-pose_4ch.pt --fliplr 0.0 --patience 20 --name train_yolo26n_rgbd_4ch
+
+rem v8（项目里当年那个训练目录已清掉，只剩产物；重跑用下面这个名字）
+%PY% %SC%\03_train\train_rgbd_pose.py --data %HB%\hand\rgbd\data_rgbd.yaml ^
+  --weights %W4%\yolov8n-pose_4ch.pt --fliplr 0.0 --patience 20 --name train_yolov8n_rgbd_4ch
+```
+
+产物在 `H:\YJJ\Yolo_RGBD\yolov8_rgbd_detection\runs\pose\<--name>\weights\best.pt`，
+改名为 `train_weight/yolov8n_rgbd_4ch.pt`、`yolo11n_rgbd_4ch.pt`、`yolo26n_rgbd_4ch.pt`
+（实际轮数 45 / 113 / 89，见附录 B）。
+
+**自己重新造 4 通道起点**（想从别的 3 通道权重出发时）：
+
+```powershell
+%PY% %SC%\02_model\build_rgbd_pose_weights.py ^
+  --input weights\yolov8n-pose.pt --output %W4%\yolov8n-pose_4ch.pt
+```
+
+### C.2 二代数据（反转 / 中心化）
+
+```powershell
+rem 反转：近变远、远变近，用来验证"方向"这条线索
+%PY% make_inverted_depth_dataset.py ^
+  --train-src %HB%\hand --train-dst %HB%\hand_inv ^
+  --test-src %HB%\hand_common --test-dst %HB%\hand_common_inv
+
+rem 中心化：每张图整体亮度平移到 128，只留相对高低
+%PY% make_centered_depth_dataset.py ^
+  --train-src %HB%\hand --train-dst %HB%\hand_center ^
+  --test-src %HB%\hand_common --test-dst %HB%\hand_common_center
+```
+
+用这两套数据再训：
+
+```powershell
+rem 反转训练（本篇最好的结果，公平口径 −22.4%）
+%PY% %SC%\03_train\train_rgbd_pose.py --data %HB%\hand_inv\rgbd\data_rgbd.yaml ^
+  --weights train_weight\yolo11n_rgbd_4ch.pt --fliplr 0.0 --patience 20 --name train_yolo11_rgbd_4ch_inv
+
+rem v8 的反转（对照，用来证明"这不是通用技巧"）
+%PY% %SC%\03_train\train_rgbd_pose.py --data %HB%\hand_inv\rgbd\data_rgbd.yaml ^
+  --weights train_weight\yolov8n_rgbd_4ch.pt --fliplr 0.0 --patience 20 --name train_yolov8n_rgbd_4ch_inv
+
+rem 中心化重训
+%PY% %SC%\03_train\train_rgbd_pose.py --data %HB%\hand_center\rgbd\data_rgbd.yaml ^
+  --weights train_weight\yolo11n_rgbd_4ch.pt --fliplr 0.0 --patience 20 --name train_yolo11_rgbd_4ch_center
+```
+
+### C.3 把"第 1 层 ×0.5"写进权重
+
+```powershell
+%PY% fold_l1_gain.py --src train_weight\yolo11n_rgbd_4ch.pt ^
+  --dst train_weight\yolo11n_rgbd_4ch_L1x0.5.pt --keep 0.5 --layer 1 --consumer 2
+```
+
+折入之后再训（会毁掉检出，本篇第 11 节的结论）：
+
+```powershell
+%PY% %SC%\03_train\train_rgbd_pose.py --data %HB%\hand\rgbd\data_rgbd.yaml ^
+  --weights train_weight\yolo11n_rgbd_4ch_L1x0.5.pt --fliplr 0.0 --patience 20 --name train_yolo11_rgbd_4ch_L1x0.5_retrain
+```
+
+### C.4 第 4 通道权重置零（改初始化那条路）
+
+```powershell
+%PY% zero_depth_input_weight.py ^
+  --src yolo11_4ch\yolo11n-pose_4ch.pt --dst yolo11_4ch\yolo11n-pose_4ch_w4zero.pt
+
+%PY% %SC%\03_train\train_rgbd_pose.py --data %HB%\hand\rgbd\data_rgbd.yaml ^
+  --weights yolo11_4ch\yolo11n-pose_4ch_w4zero.pt --fliplr 0.0 --patience 20 --name train_yolo11_rgbd_4ch_w4zero
+```
+
+### C.5 评测
+
+```powershell
+rem 五个基础模型同口径对比（--weights 必须传路径，不能只给名字）
+%PY% test_all.py --dataset-root %HB%\hand_common ^
+  --weights train_weight\yolov8n_rgb_3ch.pt train_weight\yolov8n_rgbd_4ch.pt ^
+            train_weight\yolo11n_rgb_3ch.pt train_weight\yolo11n_rgbd_4ch.pt ^
+            train_weight\yolo26n_rgb_3ch.pt train_weight\yolo26n_rgbd_4ch.pt ^
+  --conf 0.05 --output-dir runs\test_all_4ch
+
+rem 三代 × 三种第 4 层（RGB / 真实深度 / 生成深度），生成深度那列见 03 篇
+%PY% test_all.py --dataset-root %HB%\hand_common_gen ^
+  --weights train_weight\yolov8n_rgbd_4ch_gen.pt train_weight\yolo11n_rgbd_4ch_gen.pt ^
+            train_weight\yolo26n_rgbd_4ch_gen.pt ^
+  --conf 0.05 --output-dir runs\test_gen_all
+```
+
+### C.6 34 项深度矩阵（本篇的主力工具）
+
+```powershell
+rem 手背公共集是 100 张，--expected-count 用默认值 100
+%PY% depth_battery.py --dataset-root %HB%\hand_common ^
+  --model yolo11n_rgbd_4ch --expected-count 100 --consts 128 200 ^
+  --output-dir runs\depth_battery\yolo11n_rgbd_4ch
+
+rem 三代的都跑一遍
+%PY% depth_battery.py --dataset-root %HB%\hand_common --model yolov8n_rgbd_4ch --expected-count 100 --consts 128 200 --output-dir runs\depth_battery\yolov8n_rgbd_4ch
+%PY% depth_battery.py --dataset-root %HB%\hand_common --model yolo26n_rgbd_4ch --expected-count 100 --consts 128 200 --output-dir runs\depth_battery\yolo26n_rgbd_4ch
+```
+
+### C.7 辅助探测（第 13、16、17 节用到）
+
+```powershell
+rem 深度权重缩放：只放大/缩小"听深度"的那 144 个数
+%PY% depth_weight_probe.py --dataset-root %HB%\hand_common ^
+  --inverted-root %HB%\hand_common_inv --model yolo11n_rgbd_4ch --scales 0 0.5 1 2 ^
+  --expected-count 100 --output-dir runs\depth_weight_probe
+
+rem 只改手 / 只改背景（要标准答案的框，只能当上限参考）
+%PY% depth_separation_probe.py --dataset-root %HB%\hand_common ^
+  --models yolo11n_rgbd_4ch --expected-count 100 --output-dir runs\depth_separation_probe
+
+rem 7 个标注点之间的深度差
+%PY% keypoint_depth_spread.py --dataset-root %HB%\hand_common --split test ^
+  --output runs\keypoint_depth_spread.csv
+```
+
+### C.8 两张"共同命中交集"表（第 14、17 节的数字）
+
+```powershell
+%PY% recompute_common_subsets.py
+```
+
+它只读 `per_image.csv`，产出 `runs/test_inv/same_frames_summary.csv`（91 张）与
+`runs/test_w4zero_model/same_frames_summary.csv`（89 张）。
+
+### C.9 出图
+
+```powershell
+%PY% show_depth_channel.py
+%PY% show_centering.py
+%PY% render_depth_gallery.py
+%PY% render_model_diagrams.py
+%PY% render_result_charts.py
+%PY% render_generation_compare.py
+%PY% visualize_inverted_cases.py
+```
+
+图落在 `docs/figures/`。
+
+### C.10 三个必须注意的坑
+
+| 坑 | 后果 | 处理 |
 |---|---|---|
-| **把官方权重改造成 4 通道** | 主仓 `YJJ_Pose_Scripts/02_model/build_rgbd_pose_weights.py` | `yolo11_4ch/`、`yolo26_4ch/`、主仓 `weights/4ch/` |
-| 五个模型统一评估 | `test_all.py` | `runs/test_all*/summary.csv` |
-| 31 种深度改动 | `depth_battery.py` | `runs/depth_battery/*/summary.csv`、`per_image.csv` |
-| 只改一边（手 / 背景） | `depth_separation_probe.py` | `runs/depth_separation_probe/`、`runs/depth_direction/` |
-| 第 0 层深度权重缩放 | `depth_weight_probe.py` | `runs/depth_weight_probe/` |
-| 7 个点的深度差 | `keypoint_depth_spread.py` | `runs/keypoint_depth_spread.csv` |
-| 折入权重 | `fold_l1_gain.py` | `train_weight/*_L1x0.5.pt` |
-| 反转数据生成 | `make_inverted_depth_dataset.py` | `dataset/hand_inv`、`hand_common_inv` |
-| 中心化数据生成 | `make_centered_depth_dataset.py` | `dataset/hand_center`、`hand_common_center` |
-| 第 4 通道权重置零 | `zero_depth_input_weight.py` | `yolo11_4ch/*_w4zero.pt` |
-| 画所有图 | `show_depth_channel.py`、`show_centering.py`、`render_depth_gallery.py`、`render_model_diagrams.py`、`render_result_charts.py`、`render_generation_compare.py`、`visualize_inverted_cases.py` | `docs/fig-*.png` |
+| `train_rgb_pose.py` **没有 `--name`** | 连训三个 3 通道模型会互相覆盖 | 每训完一个先 `copy` 改名（见 C.1） |
+| `test_all.py --weights` 要**路径** | 只写模型名会报 `does not exist` | 带 `train_weight\xxx.pt` 全路径 |
+| `depth_battery.py --expected-count` 要**等于测试集张数** | 手背 100 张用默认值即可；腹部 20 张不传会报错退出 | 手背不传，腹部传 `--expected-count 20` |
 
-训练统一用主仓的 `YJJ_Pose_Scripts/03_train/train_rgbd_pose.py`，在 `MultiYoloRGB` 目录下用 `.venv\Scripts\python.exe` 跑（换数据就换 `--data`，换起点就换 `--weights`）。
+### C.11 完整脚本清单
 
-**下一代实验（第三阶段）见 `03-YOLO26-自生成深度对比.md`**：用 YOLO26 的 `yolo26n-depth.pt` 自己生成深度图，替代深度相机，与本篇第 19 节结果对照。
+| 脚本 | 干什么 | 产物 |
+|---|---|---|
+| 主仓 `02_model/build_rgbd_pose_weights.py` | 3 通道 → 4 通道改造 | `yolo11_4ch/`、`yolo26_4ch/`、主仓 `weights/4ch/` |
+| 主仓 `03_train/train_rgb_pose.py` | 训 3 通道（无 `--name`） | `runs/pose/train_pose_rgb_3ch/` |
+| 主仓 `03_train/train_rgbd_pose.py` | 训 4 通道（有 `--name`） | `runs/pose/<--name>/` |
+| `test_all.py` | 多模型统一评测 | `runs/test_*/summary.csv`、`per_image.csv` |
+| `depth_battery.py` | 31~34 项深度改动 | `runs/depth_battery/*/summary.csv` |
+| `depth_separation_probe.py` | 只改手 / 只改背景 | `runs/depth_separation_probe/` |
+| `depth_weight_probe.py` | 第 0 层深度权重缩放 | `runs/depth_weight_probe/` |
+| `keypoint_depth_spread.py` | 标注点之间的深度差 | `runs/keypoint_depth_spread.csv` |
+| `fold_l1_gain.py` | 把"×0.5"折进第 2 层权重 | `train_weight/*_L1x0.5.pt` |
+| `make_inverted_depth_dataset.py` | 反转数据 | `hand_inv`、`hand_common_inv` |
+| `make_centered_depth_dataset.py` | 中心化数据 | `hand_center`、`hand_common_center` |
+| `zero_depth_input_weight.py` | 第 4 通道权重置零 | `yolo11_4ch/*_w4zero.pt` |
+| `recompute_common_subsets.py` | 重算共同命中交集表 | `runs/*/same_frames_summary.csv` |
+| `show_*.py` / `render_*.py` / `visualize_*.py` | 出图 | `docs/figures/*.png` |
+
+**下一代实验（生成深度）见 `03-YOLO26-自生成深度对比.md`**：用 `yolo26n-depth.pt` 自己算深度，
+替代深度相机，与本篇第 19 节的结果对照。
