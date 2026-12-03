@@ -789,9 +789,16 @@ rem v8（项目里当年那个训练目录已清掉，只剩产物；重跑用�
   --weights %W4%\yolov8n-pose_4ch.pt --fliplr 0.0 --patience 20 --name train_yolov8n_rgbd_4ch
 ```
 
-产物在 `H:\YJJ\Yolo_RGBD\yolov8_rgbd_detection\runs\pose\<--name>\weights\best.pt`，
-改名为 `train_weight/yolov8n_rgbd_4ch.pt`、`yolo11n_rgbd_4ch.pt`、`yolo26n_rgbd_4ch.pt`
-（实际轮数 45 / 113 / 89，见附录 B）。
+**⚠ 同名目录也会加后缀**：`--name` 指定的目录已存在时，ultralytics 同样会建 `-2`、`-3`。
+所以每个训完都要看日志最后一行 `Results saved to ...`，按**那一行**给的路径复制，别照抄下面的：
+
+```powershell
+copy <上一步打印的那个目录>\weights\best.pt train_weight\yolov8n_rgbd_4ch.pt
+copy <上一步打印的那个目录>\weights\best.pt train_weight\yolo11n_rgbd_4ch.pt
+copy <上一步打印的那个目录>\weights\best.pt train_weight\yolo26n_rgbd_4ch.pt
+```
+
+（实际轮数 45 / 113 / 89，见附录 B。）
 
 **自己重新造 4 通道起点**（想从别的 3 通道权重出发时）：
 
