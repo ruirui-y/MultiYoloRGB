@@ -12,13 +12,19 @@ and evaluate against the same 100 test frames with the project's own evaluator.
 
 Place alongside ablate_c2psa.py and ablate_layers.py.
 Run from project root:
-    .venv\Scripts\python.exe ablate_l1_g2_detail.py --groups 4 --target-group 2
+    .venv\Scripts\python.exe scripts/历史实验/ablate_l1_g2_detail.py --groups 4 --target-group 2
 
 Outputs in runs/ablate_l1_g2_detail:
     summary.csv, per_image.csv, paired_per_image.csv,
     same_frames_summary.csv, channel_profile.csv, run_config.json
 """
 from __future__ import annotations
+import sys as _sys
+from pathlib import Path as _Path
+
+# 本文件在 <repo>/scripts/历史实验/ 下，根目录的 paths.py / ablate_layers.py 要靠这行才找得到
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))
+
 
 import argparse
 import csv

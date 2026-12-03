@@ -21,9 +21,15 @@ Required beside script: ablate_c2psa.py, ablate_layers.py,
   ablate_l1_channel_groups.py, ablate_l1_g2_detail.py.
 
 Windows CMD:
-  .venv\Scripts\python.exe ablate_l1_g2_factorial.py --channels 9 13 15 --mode both
+  .venv\Scripts\python.exe scripts/历史实验/ablate_l1_g2_factorial.py --channels 9 13 15 --mode both
 """
 from __future__ import annotations
+import sys as _sys
+from pathlib import Path as _Path
+
+# 本文件在 <repo>/scripts/历史实验/ 下，根目录的 paths.py / ablate_layers.py 要靠这行才找得到
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))
+
 
 import argparse
 import csv

@@ -12,10 +12,16 @@ r"""深度用法探针：把第 4 通道改造成三种形态，看模型用到�
     因此 150mm ≙ 150 × 254/750 ≈ 51 个通道值。
 
 用法：
-    .venv\Scripts\python.exe depth_usage_probe.py
-    .venv\Scripts\python.exe depth_usage_probe.py --models yolo11n_rgbd_4ch --variants true_depth binarize_otsu
+    .venv\Scripts\python.exe scripts/历史实验/depth_usage_probe.py
+    .venv\Scripts\python.exe scripts/历史实验/depth_usage_probe.py --models yolo11n_rgbd_4ch --variants true_depth binarize_otsu
 """
 from __future__ import annotations
+import sys as _sys
+from pathlib import Path as _Path
+
+# 本文件在 <repo>/scripts/历史实验/ 下，根目录的 paths.py / ablate_layers.py 要靠这行才找得到
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))
+
 
 import argparse
 import csv

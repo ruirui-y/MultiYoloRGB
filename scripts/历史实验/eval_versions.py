@@ -9,16 +9,24 @@
 
 用法：
     全部评估：
-        .venv\\Scripts\\python.exe eval_versions.py
+        .venv\\Scripts\\python.exe scripts/历史实验/eval_versions.py
 
     换口径（改了就与第一阶段不可比，需记录）：
-        .venv\\Scripts\\python.exe eval_versions.py --match-iou 0.50 --conf 0.001
+        .venv\\Scripts\\python.exe scripts/历史实验/eval_versions.py --match-iou 0.50 --conf 0.001
 
 输出：
     runs\\eval_versions\\per_image.csv    每张图每个模型的结果
     runs\\eval_versions\\summary.csv      汇总对比表
 """
 from __future__ import annotations
+
+import sys as _sys
+from pathlib import Path as _Path
+
+# 本文件在 <repo>/scripts/历史实验/ 下，paths.py 在 <repo>/ 下，把它加进搜索路径
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))
+
+
 import paths
 
 

@@ -6,17 +6,25 @@
 
 用法：
     全部跑（约 16 小时，建议分次）：
-        .venv\\Scripts\\python.exe train_all.py
+        .venv\\Scripts\\python.exe scripts/历史实验/train_all.py
 
     只跑某一个（推荐分次跑）：
-        .venv\\Scripts\\python.exe train_all.py --only yolov8n-pose.pt
-        .venv\\Scripts\\python.exe train_all.py --only yolo11n-pose.pt
-        .venv\\Scripts\\python.exe train_all.py --only yolo26n-pose.pt
+        .venv\\Scripts\\python.exe scripts/历史实验/train_all.py --only yolov8n-pose.pt
+        .venv\\Scripts\\python.exe scripts/历史实验/train_all.py --only yolo11n-pose.pt
+        .venv\\Scripts\\python.exe scripts/历史实验/train_all.py --only yolo26n-pose.pt
 
 输出：
     runs\\train\\<版本名>\\weights\\best.pt
 """
 from __future__ import annotations
+
+import sys as _sys
+from pathlib import Path as _Path
+
+# 本文件在 <repo>/scripts/历史实验/ 下，paths.py 在 <repo>/ 下，把它加进搜索路径
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))
+
+
 import paths
 
 

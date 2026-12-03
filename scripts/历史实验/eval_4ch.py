@@ -10,13 +10,21 @@
 否则 cv2 默认只给 3 通道，第 4 通道（Depth）会被静默丢弃 —— 那样测的就不是 RGBD。
 
 用法：
-    .venv\\Scripts\\python.exe eval_4ch.py
+    .venv\\Scripts\\python.exe scripts/历史实验/eval_4ch.py
 
 输出：
     runs\\eval_4ch\\per_image.csv
     runs\\eval_4ch\\summary.csv
 """
 from __future__ import annotations
+
+import sys as _sys
+from pathlib import Path as _Path
+
+# 本文件在 <repo>/scripts/历史实验/ 下，paths.py 在 <repo>/ 下，把它加进搜索路径
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))
+
+
 import paths
 
 

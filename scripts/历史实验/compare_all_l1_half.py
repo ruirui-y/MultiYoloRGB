@@ -1,13 +1,19 @@
 r"""Unified 5-model YOLO Pose comparison: original vs layer-index-1 output * keep.
 
 Place next to ablate_c2psa.py and ablate_layers.py, then run:
-    .venv\Scripts\python.exe compare_all_l1_half.py
+    .venv\Scripts\python.exe scripts/历史实验/compare_all_l1_half.py
 
 The intervention is OUTPUT SCALING of top-level module index 1 (Conv), not
 weight editing and not module deletion. Each condition loads fresh weights.
 All predictions, matching and NME reuse ablate_c2psa.py's evaluation path.
 """
 from __future__ import annotations
+import sys as _sys
+from pathlib import Path as _Path
+
+# 本文件在 <repo>/scripts/历史实验/ 下，根目录的 paths.py / ablate_layers.py 要靠这行才找得到
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))
+
 
 import argparse
 import csv

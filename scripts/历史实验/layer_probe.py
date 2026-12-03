@@ -20,8 +20,8 @@
 用法
 ----
     cd /d H:\\YJJ\\Yolo_RGBD\\MultiYoloRGB
-    .venv\\Scripts\\python.exe layer_probe.py
-    .venv\\Scripts\\python.exe layer_probe.py --images 20
+    .venv\\Scripts\\python.exe scripts/历史实验/layer_probe.py
+    .venv\\Scripts\\python.exe scripts/历史实验/layer_probe.py --images 20
 
 输出
 ----
@@ -29,6 +29,14 @@
     runs\\layer_probe\\run_config.json
 """
 from __future__ import annotations
+
+import sys as _sys
+from pathlib import Path as _Path
+
+# 本文件在 <repo>/scripts/历史实验/ 下，paths.py 在 <repo>/ 下，把它加进搜索路径
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))
+
+
 import paths
 
 

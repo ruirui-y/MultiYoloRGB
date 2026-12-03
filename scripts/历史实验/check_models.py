@@ -7,9 +7,17 @@
 是训练时由 data yaml 的 kpt_shape 重建 pose head 后才生效。
 
 用法：
-    .venv\\Scripts\\python.exe check_models.py
+    .venv\\Scripts\\python.exe scripts/历史实验/check_models.py
 """
 from __future__ import annotations
+
+import sys as _sys
+from pathlib import Path as _Path
+
+# 本文件在 <repo>/scripts/历史实验/ 下，paths.py 在 <repo>/ 下，把它加进搜索路径
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))
+
+
 import paths
 
 

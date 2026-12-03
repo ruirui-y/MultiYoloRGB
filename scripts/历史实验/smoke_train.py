@@ -4,7 +4,7 @@
 不评估精度、不比分数。
 
 用法：
-    .venv\\Scripts\\python.exe smoke_train.py
+    .venv\\Scripts\\python.exe scripts/历史实验/smoke_train.py
 
 与正式训练的差异（必须有记录，否则结果不可比）：
     epochs      120 -> 1      （冒烟专用）
@@ -16,6 +16,14 @@
       这是正常的，不要当成训练失败。
 """
 from __future__ import annotations
+
+import sys as _sys
+from pathlib import Path as _Path
+
+# 本文件在 <repo>/scripts/历史实验/ 下，paths.py 在 <repo>/ 下，把它加进搜索路径
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))
+
+
 import paths
 
 

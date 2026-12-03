@@ -13,7 +13,7 @@ from the user's existing ablate_c2psa.py, retaining the exact evaluation protoco
 
 Place this script next to ablate_c2psa.py and ablate_layers.py in MultiYoloRGB.
 Run from Windows CMD:
-    .venv\Scripts\python.exe ablate_l1_channel_groups.py
+    .venv\Scripts\python.exe scripts/历史实验/ablate_l1_channel_groups.py
 
 Outputs (default runs/ablate_l1_channel_groups/):
     summary.csv                all conditions, paired NME and K0-K6 changes
@@ -24,6 +24,12 @@ Outputs (default runs/ablate_l1_channel_groups/):
     run_config.json            exact experiment settings
 """
 from __future__ import annotations
+import sys as _sys
+from pathlib import Path as _Path
+
+# 本文件在 <repo>/scripts/历史实验/ 下，根目录的 paths.py / ablate_layers.py 要靠这行才找得到
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))
+
 
 import argparse
 import csv

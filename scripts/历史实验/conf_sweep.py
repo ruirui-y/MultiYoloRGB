@@ -24,13 +24,13 @@ NME 只在该阈值下"命中的图"上取平均，并同时报出命中数，�
 用法
 ----
     cd /d H:\\YJJ\\Yolo_RGBD\\MultiYoloRGB
-    .venv\\Scripts\\python.exe conf_sweep.py
+    .venv\\Scripts\\python.exe scripts/历史实验/conf_sweep.py
 
     # 只跑 0.001 与 0.05 两档
-    .venv\\Scripts\\python.exe conf_sweep.py --confs 0.001 0.05
+    .venv\\Scripts\\python.exe scripts/历史实验/conf_sweep.py --confs 0.001 0.05
 
     # 只跑某几个权重
-    .venv\\Scripts\\python.exe conf_sweep.py --weights train_weight\\yolo11n_rgbd_4ch.pt train_weight\\yolov8n_rgbd_4ch.pt
+    .venv\\Scripts\\python.exe scripts/历史实验/conf_sweep.py --weights train_weight\\yolo11n_rgbd_4ch.pt train_weight\\yolov8n_rgbd_4ch.pt
 
 输出
 ----
@@ -39,6 +39,14 @@ NME 只在该阈值下"命中的图"上取平均，并同时报出命中数，�
     runs\\conf_sweep\\run_config.json
 """
 from __future__ import annotations
+
+import sys as _sys
+from pathlib import Path as _Path
+
+# 本文件在 <repo>/scripts/历史实验/ 下，paths.py 在 <repo>/ 下，把它加进搜索路径
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))
+
+
 import paths
 
 
@@ -55,7 +63,8 @@ import cv2
 import numpy as np
 
 _HERE: Path = Path(__file__).resolve()
-_REPO: Path = _HERE.parent
+# 本文件在 <repo>/scripts/历史实验/ 下，仓库根要往上三层
+_REPO: Path = _HERE.parents[2]
 _SIBLING: Path = _REPO.parent / "yolov8_rgbd_detection"
 _EVAL_SCRIPT: Path = _SIBLING / "YJJ_Pose_Scripts" / "04_eval" / "eval_rgb_vs_rgbd_nme.py"
 _DEFAULT_DATASET: Path = Path(
