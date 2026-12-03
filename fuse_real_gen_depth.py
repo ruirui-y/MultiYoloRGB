@@ -71,9 +71,13 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--raw-root", default=str(RAW_ROOT))
     p.add_argument("--base", choices=["filtered", "raw"], default="filtered",
                    help="洞以外用哪份值：filtered=数据集现有（补过洞的滤波版），raw=原始 npy 直接编码")
-    p.add_argument("--fill", choices=["gen", "none", "median", "inpaint"], default="gen",
+    p.add_argument("--fill", choices=["gen", "none", "median", "inpaint", "blend"],
+                   default="gen",
                    help="洞里怎么处理：gen=对齐后的生成深度；none=保持 0；"
-                        "median=填该图有效区中位数；inpaint=OpenCV Telea 修补")
+                        "median=填该图有效区中位数；inpaint=OpenCV Telea 修补；"
+                        "blend=全图按 --blend-weight 与生成深度加权混合")
+    p.add_argument("--blend-weight", type=float, default=0.5,
+                   help="--fill blend 时真实深度占的权重 w，融合值 = w·底 + (1−w)·对齐后的生成深度")
     p.add_argument("--class-name", default="hand")
     p.add_argument("--kpt", type=int, default=7)
     p.add_argument("--force", action="store_true")
@@ -106,7 +110,7 @@ def encode(depth: np.ndarray) -> np.ndarray:
 
 
 def fuse_one(raw_npy: Path, gen_ch4: np.ndarray, base_ch4: np.ndarray,
-             fill: str = "gen") -> tuple[np.ndarray, dict]:
+             fill: str = "gen", weight: float = 0.5) -> tuple[np.ndarray, dict]:
     """返回融合后的第 4 层与该图统计。
 
     base_ch4 是「底」：洞以外用它的值。
@@ -146,6 +150,21 @@ def fuse_one(raw_npy: Path, gen_ch4: np.ndarray, base_ch4: np.ndarray,
         stats["fill"] = "inpaint"
         return out, stats
 
+    if fill == "blend":
+        # 全图加权混合：每个像素都算 w·底 + (1-w)·对齐后的生成深度
+        if valid.sum() < 50:
+            return np.clip(gen_ch4.astype(np.float64), 1, 255).astype(np.uint8), {
+                **stats, "fit_ok": False, "fill": "blend"}
+        xs = gen_ch4[valid].astype(np.float64)
+        ys = base_ch4[valid].astype(np.float64)
+        a, b = np.polyfit(xs, ys, 1)
+        aligned_full = a * gen_ch4.astype(np.float64) + b
+        mixed = weight * base_ch4.astype(np.float64) + (1.0 - weight) * aligned_full
+        out = np.clip(np.rint(mixed), 1, 255).astype(np.uint8)
+        stats.update({"fit_ok": True, "a": float(a), "b": float(b),
+                      "fill": "blend", "weight": float(weight)})
+        return out, stats
+
     if valid.sum() < 50:
         # 整张都坏了，直接拿生成深度当结果
         return np.clip(gen_ch4.astype(np.float64), 1, 255).astype(np.uint8), {
@@ -176,7 +195,7 @@ def fuse_one(raw_npy: Path, gen_ch4: np.ndarray, base_ch4: np.ndarray,
 
 def build_split(src_rgbd: Path, gen_rgbd: Path, dst_rgbd: Path, npy_index: dict,
                 force: bool, echo_label: str, base: str = "filtered",
-                fill: str = "gen") -> dict:
+                fill: str = "gen", weight: float = 0.5) -> dict:
     if dst_rgbd.exists():
         if not force:
             raise FileExistsError(f"{dst_rgbd} 已存在；要重建请加 --force")
@@ -215,7 +234,7 @@ def build_split(src_rgbd: Path, gen_rgbd: Path, dst_rgbd: Path, npy_index: dict,
 
             base_ch4 = (src_img[:, :, 3] if base == "filtered"
                         else encode(np.load(raw_npy))[0])
-            fused_ch4, stats = fuse_one(raw_npy, gen_ch4, base_ch4, fill)
+            fused_ch4, stats = fuse_one(raw_npy, gen_ch4, base_ch4, fill, weight)
             stats["image"] = stem
             rows.append(stats)
             cv2.imwrite(str(out_images / f"{stem}.png"),
@@ -298,7 +317,7 @@ def main() -> None:
                 raise FileNotFoundError(needed)
         print(f"{label}:  {src.parent.parent.name}")
         report[label] = build_split(src, gen, dst, index, args.force, label,
-                                    args.base, args.fill)
+                                    args.base, args.fill, args.blend_weight)
         print(f"  配置 {dst / 'data_rgbd_fuse.yaml'}\n")
 
     out = Path(args.train_dst).parent / "fuse_report.json"
