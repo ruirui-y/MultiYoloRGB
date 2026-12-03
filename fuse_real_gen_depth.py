@@ -100,35 +100,42 @@ def encode(depth: np.ndarray) -> np.ndarray:
     return np.clip(ch4, 0, 255).astype(np.uint8), invalid
 
 
-def fuse_one(raw_npy: Path, gen_ch4: np.ndarray) -> tuple[np.ndarray, dict]:
-    """返回融合后的第 4 层与该图统计。"""
+def fuse_one(raw_npy: Path, gen_ch4: np.ndarray, base_ch4: np.ndarray) -> tuple[np.ndarray, dict]:
+    """返回融合后的第 4 层与该图统计。
+
+    base_ch4 是"底"：洞以外用它的值，洞里用对齐后的生成深度。
+    底可以是「原始 npy 直接编码」，也可以是「上游滤波版（数据集里现在的样子）」。
+    """
     depth = np.load(raw_npy)
-    real_ch4, invalid = encode(depth)
-    valid = ~invalid
+    _, invalid = encode(depth)
     hole = invalid
     stats = {"hole_pct": float(hole.mean() * 100)}
 
+    valid = ~hole
     if valid.sum() < 50:
         # 整张都坏了，直接拿生成深度当结果
         return np.clip(gen_ch4.astype(np.float64), 1, 255).astype(np.uint8), {
             **stats, "fit_ok": False}
 
     xs = gen_ch4[valid].astype(np.float64)
-    ys = real_ch4[valid].astype(np.float64)
+    ys = base_ch4[valid].astype(np.float64)
     if xs.std() < 1e-6:
-        return real_ch4, {**stats, "fit_ok": False, "reason": "生成深度无起伏"}
+        return base_ch4, {**stats, "fit_ok": False, "reason": "生成深度无起伏"}
 
     a, b = np.polyfit(xs, ys, 1)
     stats.update({"fit_ok": True, "a": float(a), "b": float(b)})
 
     aligned = np.clip(np.rint(a * gen_ch4.astype(np.float64) + b), 1, 255)
-    fused = np.where(hole, aligned, real_ch4.astype(np.float64))
+    fused = np.where(hole, aligned, base_ch4.astype(np.float64))
     fused = np.clip(np.rint(fused), 1, 255).astype(np.uint8)
 
     if hole.any():
         stats["hole_saturated_pct"] = float((fused[hole] == SATURATED).mean() * 100)
         stats["hole_median"] = float(np.median(fused[hole]))
         stats["real_median"] = float(np.median(fused[valid]))
+    # 洞以外必须与底完全一致（保证 A/B 只差洞里那部分）
+    stats["outside_hole_identical"] = bool(
+        np.array_equal(fused[valid], base_ch4[valid].astype(np.uint8)))
     return fused, stats
 
 
@@ -170,7 +177,7 @@ def build_split(src_rgbd: Path, gen_rgbd: Path, dst_rgbd: Path, npy_index: dict,
             gen_img = cv2.imread(str(gen_path), cv2.IMREAD_UNCHANGED)
             gen_ch4 = gen_img[:, :, 3]
 
-            fused_ch4, stats = fuse_one(raw_npy, gen_ch4)
+            fused_ch4, stats = fuse_one(raw_npy, gen_ch4, src_img[:, :, 3])
             stats["image"] = stem
             rows.append(stats)
             cv2.imwrite(str(out_images / f"{stem}.png"),
