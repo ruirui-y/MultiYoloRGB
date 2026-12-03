@@ -21,6 +21,7 @@ DOC_FILES = [
     DOCS / "03-YOLO26-自生成深度对比.md",
     DOCS / "04-腹部实验-全部实验记录.md",
     DOCS / "05-手心实验-全部实验记录.md",
+    DOCS / "06-新路线-模型改造与深度融合.md",
 ]
 
 NME_COLUMNS = (
@@ -31,7 +32,8 @@ NME_COLUMNS = (
     "vs_l1_ref_nme", "vs_l1_case_nme",
     "vs_original_ref_nme", "vs_original_case_nme",
 )
-SKIP_LINE_HINTS = ("python", ".venv", "clip(", "http", "runs/", "train_weight/")
+SKIP_LINE_HINTS = ("python", ".venv", "clip(", "http", "runs/", "train_weight/",
+                   "相关系数", "秩相关", "Spearman", "Pearson", "R²")
 
 
 def collect_nme() -> set[float]:

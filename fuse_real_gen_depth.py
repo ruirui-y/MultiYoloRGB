@@ -69,6 +69,10 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--test-gen", default=str(DEFAULT_TEST_GEN))
     p.add_argument("--test-dst", default=str(DEFAULT_TEST_DST))
     p.add_argument("--raw-root", default=str(RAW_ROOT))
+    p.add_argument("--base", choices=["filtered", "raw"], default="filtered",
+                   help="洞以外用哪份值：filtered=数据集现有（补过洞的滤波版），raw=原始 npy 直接编码")
+    p.add_argument("--fill", choices=["gen", "none"], default="gen",
+                   help="洞里怎么处理：gen=用对齐后的生成深度填，none=保持 0（不填）")
     p.add_argument("--class-name", default="hand")
     p.add_argument("--kpt", type=int, default=7)
     p.add_argument("--force", action="store_true")
@@ -100,11 +104,12 @@ def encode(depth: np.ndarray) -> np.ndarray:
     return np.clip(ch4, 0, 255).astype(np.uint8), invalid
 
 
-def fuse_one(raw_npy: Path, gen_ch4: np.ndarray, base_ch4: np.ndarray) -> tuple[np.ndarray, dict]:
+def fuse_one(raw_npy: Path, gen_ch4: np.ndarray, base_ch4: np.ndarray,
+             fill: str = "gen") -> tuple[np.ndarray, dict]:
     """返回融合后的第 4 层与该图统计。
 
-    base_ch4 是"底"：洞以外用它的值，洞里用对齐后的生成深度。
-    底可以是「原始 npy 直接编码」，也可以是「上游滤波版（数据集里现在的样子）」。
+    base_ch4 是「底」：洞以外用它的值。
+    fill 决定洞里怎么办：gen=用对齐后的生成深度填，none=保持 0。
     """
     depth = np.load(raw_npy)
     _, invalid = encode(depth)
@@ -112,18 +117,27 @@ def fuse_one(raw_npy: Path, gen_ch4: np.ndarray, base_ch4: np.ndarray) -> tuple[
     stats = {"hole_pct": float(hole.mean() * 100)}
 
     valid = ~hole
+    if fill == "none":
+        # 不填洞：洞里保持 0（无效语义），底里原有的补值也一并清掉
+        out = base_ch4.copy()
+        out[hole] = 0
+        stats["fit_ok"] = True
+        stats["fill"] = "none"
+        return out, stats
+
     if valid.sum() < 50:
         # 整张都坏了，直接拿生成深度当结果
         return np.clip(gen_ch4.astype(np.float64), 1, 255).astype(np.uint8), {
-            **stats, "fit_ok": False}
+            **stats, "fit_ok": False, "fill": "gen"}
 
     xs = gen_ch4[valid].astype(np.float64)
     ys = base_ch4[valid].astype(np.float64)
     if xs.std() < 1e-6:
-        return base_ch4, {**stats, "fit_ok": False, "reason": "生成深度无起伏"}
+        return base_ch4, {**stats, "fit_ok": False, "reason": "生成深度无起伏",
+                          "fill": "gen"}
 
     a, b = np.polyfit(xs, ys, 1)
-    stats.update({"fit_ok": True, "a": float(a), "b": float(b)})
+    stats.update({"fit_ok": True, "a": float(a), "b": float(b), "fill": "gen"})
 
     aligned = np.clip(np.rint(a * gen_ch4.astype(np.float64) + b), 1, 255)
     fused = np.where(hole, aligned, base_ch4.astype(np.float64))
@@ -140,7 +154,8 @@ def fuse_one(raw_npy: Path, gen_ch4: np.ndarray, base_ch4: np.ndarray) -> tuple[
 
 
 def build_split(src_rgbd: Path, gen_rgbd: Path, dst_rgbd: Path, npy_index: dict,
-                force: bool, echo_label: str) -> dict:
+                force: bool, echo_label: str, base: str = "filtered",
+                fill: str = "gen") -> dict:
     if dst_rgbd.exists():
         if not force:
             raise FileExistsError(f"{dst_rgbd} 已存在；要重建请加 --force")
@@ -177,7 +192,9 @@ def build_split(src_rgbd: Path, gen_rgbd: Path, dst_rgbd: Path, npy_index: dict,
             gen_img = cv2.imread(str(gen_path), cv2.IMREAD_UNCHANGED)
             gen_ch4 = gen_img[:, :, 3]
 
-            fused_ch4, stats = fuse_one(raw_npy, gen_ch4, src_img[:, :, 3])
+            base_ch4 = (src_img[:, :, 3] if base == "filtered"
+                        else encode(np.load(raw_npy))[0])
+            fused_ch4, stats = fuse_one(raw_npy, gen_ch4, base_ch4, fill)
             stats["image"] = stem
             rows.append(stats)
             cv2.imwrite(str(out_images / f"{stem}.png"),
@@ -200,11 +217,11 @@ def build_split(src_rgbd: Path, gen_rgbd: Path, dst_rgbd: Path, npy_index: dict,
                 float(np.mean([r["hole_saturated_pct"] for r in with_hole_stats])), 2)
             summary["hole_saturated_pct_max"] = round(
                 float(np.max([r["hole_saturated_pct"] for r in with_hole_stats])), 2)
-        a_list = [r["a"] for r in rows if r.get("fit_ok")]
+        a_list = [r["a"] for r in rows if r.get("fit_ok") and "a" in r]
         if a_list:
             summary["a_median"] = round(float(np.median(a_list)), 4)
             summary["b_median"] = round(float(np.median([r["b"] for r in rows
-                                                         if r.get("fit_ok")])), 3)
+                                                         if "b" in r])), 3)
         report[split] = summary
         print(f"    {echo_label}/{split:<6} {summary['images']:>4} 张  "
               f"有洞 {summary['frame_with_hole']:>4} 张  "
@@ -259,7 +276,8 @@ def main() -> None:
             if not needed.is_dir():
                 raise FileNotFoundError(needed)
         print(f"{label}:  {src.parent.parent.name}")
-        report[label] = build_split(src, gen, dst, index, args.force, label)
+        report[label] = build_split(src, gen, dst, index, args.force, label,
+                                    args.base, args.fill)
         print(f"  配置 {dst / 'data_rgbd_fuse.yaml'}\n")
 
     out = Path(args.train_dst).parent / "fuse_report.json"
