@@ -427,7 +427,7 @@ YOLOv8、YOLO11、YOLO26，三个版本、同样的 n 规模。官方只给这�
 与原模型在共同 92 张上比：原模型 0.068334 → 置零重训 0.060118，**−12.0%**。
 表面上判据达成了："常数赢 12.2%"的模式消失了。
 
-**做法 C：把整套 30 项测试跑到置零模型上（关键补测，推翻了上面的乐观解读）**
+**做法 C：把整套深度矩阵跑到置零模型上（关键补测，推翻了上面的乐观解读）**
 
 如果它靠深度结构，那"打乱、只留边缘、清零"都该让它变差。实测：
 
@@ -505,7 +505,7 @@ YOLO26n-pose summary: 363 layers, 3,679,608 parameters, 10.5 GFLOPs
 
 4 通道排名：**26（0.0592）> v8（0.0675）> 11（0.0703）**，全部 100/100 命中。
 
-**结果二：同一个深度改动，三代的反应方向**（三份 34 项矩阵，同口径）
+**结果二：同一个深度改动，三代的反应方向**（三份深度矩阵，只取三者都有的条件）
 
 ![三代模型对同一深度改动的反应](figures/fig-12-generation-compare.png)
 
@@ -539,7 +539,7 @@ YOLO26n-pose summary: 363 layers, 3,679,608 parameters, 10.5 GFLOPs
 |---|---|
 | 六个权重（v8/11/26 的 RGB 与 RGBD 各一）训练与评测 | 完成 |
 | 三代 RGBD 全部 100/100 命中、同一口径 | 完成 |
-| 三代 × 34 项深度矩阵（`runs/depth_battery/*/summary.csv`） | 完成（v8/26 各 34 项，11 为 31 项，缺 3 个常数变体） |
+| 三代 × 深度矩阵（`runs/depth_battery/*/summary.csv`） | 完成（v8/26 各 34 项，11 为 31 项，缺 3 个常数变体） |
 | 第 1 层剂量曲线、通道归因、折入、反转训练、中心化、置零 | 完成（第 6~17 节） |
 | 需要排除的项 | `depth_shuffle` 在 v8/11 上崩掉（0/8 命中），误差不进任何对比 |
 
@@ -685,7 +685,7 @@ NME：关键点像素误差 ÷ 标注框对角线，只算 visibility>0 的点�
 | 脚本 | 干什么 | 产物 |
 |---|---|---|
 | `test_all.py` | 统一评估多个权重 | `runs/test_all*/summary.csv`、`per_image.csv` |
-| `depth_battery.py` | 一次跑 34 项深度改动 | `runs/depth_battery/*/summary.csv` |
+| `depth_battery.py` | 一次跑 30 多项深度改动 | `runs/depth_battery/*/summary.csv` |
 | `depth_weight_probe.py` | 第 0 层第 4 路权重缩放 | `runs/depth_weight_probe/` |
 | `depth_separation_probe.py` | 按框分别改手 / 背景 | `runs/depth_separation_probe/` |
 | `keypoint_depth_spread.py` | 7 个标注点的深度差 | `runs/keypoint_depth_spread.csv` |
@@ -866,18 +866,31 @@ rem 三代 × 三种第 4 层（RGB / 真实深度 / 生成深度），生成深
   --conf 0.05 --output-dir runs\test_gen_all
 ```
 
-### C.6 34 项深度矩阵（本篇的主力工具）
+### C.6 深度矩阵（本篇的主力工具）
+
+**先弄清项数**：脚本自带 31 个基础条件，每多传一个 `--consts` 数就多一项。
+项目里三组的项数并不相同，要复现哪一组就照着传：
+
+| 组 | 实际项数 | 传什么 |
+|---|---|---|
+| 11 的基准那一组 | **31** | 不传 `--consts` |
+| v8 / 26 / 生成深度 / 置零重训 | **34** | `--consts 100 180 255` |
 
 ```powershell
 rem 手背公共集是 100 张，--expected-count 用默认值 100
+
+rem ① 11 的基准组：31 项（第 12~17 节里 11 的那份矩阵）
 %PY% depth_battery.py --dataset-root %HB%\hand_common ^
-  --model yolo11n_rgbd_4ch --expected-count 100 --consts 128 200 ^
+  --model yolo11n_rgbd_4ch --expected-count 100 ^
   --output-dir runs\depth_battery\yolo11n_rgbd_4ch
 
-rem 三代的都跑一遍
-%PY% depth_battery.py --dataset-root %HB%\hand_common --model yolov8n_rgbd_4ch --expected-count 100 --consts 128 200 --output-dir runs\depth_battery\yolov8n_rgbd_4ch
-%PY% depth_battery.py --dataset-root %HB%\hand_common --model yolo26n_rgbd_4ch --expected-count 100 --consts 128 200 --output-dir runs\depth_battery\yolo26n_rgbd_4ch
+rem ② v8 与 26：各 34 项（第 19 节三代横向对照用）
+%PY% depth_battery.py --dataset-root %HB%\hand_common --model yolov8n_rgbd_4ch --expected-count 100 --consts 100 180 255 --output-dir runs\depth_battery\yolov8n_rgbd_4ch
+%PY% depth_battery.py --dataset-root %HB%\hand_common --model yolo26n_rgbd_4ch --expected-count 100 --consts 100 180 255 --output-dir runs\depth_battery\yolo26n_rgbd_4ch
 ```
+
+**注意**：v8 的基准组跑完是 34 项，而 11 是 31 项，三代横向对比时脚本只取两边都有的条件，
+所以项数不同不影响对照，但**别把两份 summary.csv 的行数当成模型差异**。
 
 ### C.7 辅助探测（第 13、16、17 节用到）
 
