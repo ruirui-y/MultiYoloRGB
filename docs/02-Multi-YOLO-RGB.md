@@ -750,21 +750,26 @@ set W4=H:\YJJ\Yolo_RGBD\yolov8_rgbd_detection\YJJ_Pose_Scripts\weights\4ch
 它内部写死了输出目录 `runs/pose/train_pose_rgb_3ch`，所以**每训完一个必须先改名再训下一个**，
 否则会互相覆盖（项目里那个目录现在留的是 11 的结果）：
 
+**⚠ 这个目录会变**：`train_rgb_pose.py` 把输出写死在 `runs/pose/train_pose_rgb_3ch`，
+但 ultralytics 在目录**已存在**时会自动加后缀（`train_pose_rgb_3ch-2`、`-3`…）。
+所以每训完一个，**先看日志最后一行 `Results saved to ...`，按那一行给的路径去 copy**；
+照抄下面写死的路径会把上一代的旧模型复制成这一代的。
+
 ```powershell
 rem 第 1 遍：v8
 %PY% %SC%\03_train\train_rgb_pose.py --data %HB%\hand\rgb\data_rgb.yaml ^
   --weights weights\yolov8n-pose.pt --fliplr 0.0 --patience 20
-copy H:\YJJ\Yolo_RGBD\yolov8_rgbd_detection\runs\pose\train_pose_rgb_3ch\weights\best.pt train_weight\yolov8n_rgb_3ch.pt
+copy <上一步打印的那个目录>\weights\best.pt train_weight\yolov8n_rgb_3ch.pt
 
 rem 第 2 遍：11
 %PY% %SC%\03_train\train_rgb_pose.py --data %HB%\hand\rgb\data_rgb.yaml ^
   --weights weights\yolo11n-pose.pt --fliplr 0.0 --patience 20
-copy H:\YJJ\Yolo_RGBD\yolov8_rgbd_detection\runs\pose\train_pose_rgb_3ch\weights\best.pt train_weight\yolo11n_rgb_3ch.pt
+copy <上一步打印的那个目录>\weights\best.pt train_weight\yolo11n_rgb_3ch.pt
 
 rem 第 3 遍：26
 %PY% %SC%\03_train\train_rgb_pose.py --data %HB%\hand\rgb\data_rgb.yaml ^
   --weights weights\yolo26n-pose.pt --fliplr 0.0 --patience 20
-copy H:\YJJ\Yolo_RGBD\yolov8_rgbd_detection\runs\pose\train_pose_rgb_3ch\weights\best.pt train_weight\yolo26n_rgb_3ch.pt
+copy <上一步打印的那个目录>\weights\best.pt train_weight\yolo26n_rgb_3ch.pt
 ```
 
 **4 通道的三个（有 `--name`，不会覆盖）**
