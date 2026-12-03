@@ -71,8 +71,9 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--raw-root", default=str(RAW_ROOT))
     p.add_argument("--base", choices=["filtered", "raw"], default="filtered",
                    help="洞以外用哪份值：filtered=数据集现有（补过洞的滤波版），raw=原始 npy 直接编码")
-    p.add_argument("--fill", choices=["gen", "none"], default="gen",
-                   help="洞里怎么处理：gen=用对齐后的生成深度填，none=保持 0（不填）")
+    p.add_argument("--fill", choices=["gen", "none", "median", "inpaint"], default="gen",
+                   help="洞里怎么处理：gen=对齐后的生成深度；none=保持 0；"
+                        "median=填该图有效区中位数；inpaint=OpenCV Telea 修补")
     p.add_argument("--class-name", default="hand")
     p.add_argument("--kpt", type=int, default=7)
     p.add_argument("--force", action="store_true")
@@ -123,6 +124,26 @@ def fuse_one(raw_npy: Path, gen_ch4: np.ndarray, base_ch4: np.ndarray,
         out[hole] = 0
         stats["fit_ok"] = True
         stats["fill"] = "none"
+        return out, stats
+
+    if fill == "median":
+        # 最笨的补法：整块洞填同一个数（该图有效区中位数）
+        out = base_ch4.copy()
+        if valid.any():
+            out[hole] = int(np.median(base_ch4[valid]))
+        stats["fit_ok"] = True
+        stats["fill"] = "median"
+        return out, stats
+
+    if fill == "inpaint":
+        # 经典图像补法：把洞当 mask，用周围像素推（Telea）
+        out = base_ch4.copy()
+        mask = hole.astype(np.uint8) * 255
+        filled = cv2.inpaint(out, mask, 5, cv2.INPAINT_TELEA)
+        out[hole] = filled[hole]
+        out = np.clip(out, 1, 255).astype(np.uint8)
+        stats["fit_ok"] = True
+        stats["fill"] = "inpaint"
         return out, stats
 
     if valid.sum() < 50:

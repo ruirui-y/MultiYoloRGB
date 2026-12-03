@@ -21,7 +21,8 @@ DOC_FILES = [
     DOCS / "03-YOLO26-自生成深度对比.md",
     DOCS / "04-腹部实验-全部实验记录.md",
     DOCS / "05-手心实验-全部实验记录.md",
-    DOCS / "06-新路线-模型改造与深度融合.md",
+    DOCS / "06-阶段A-深度融合.md",
+    DOCS / "07-阶段B-C-计划.md",
 ]
 
 NME_COLUMNS = (
@@ -34,6 +35,17 @@ NME_COLUMNS = (
 )
 SKIP_LINE_HINTS = ("python", ".venv", "clip(", "http", "runs/", "train_weight/",
                    "相关系数", "秩相关", "Spearman", "Pearson", "R²")
+
+# 派生值：由 CSV 里的原始 NME 算出来的均值/标准差，CSV 里当然查不到。
+# 每个都手工算术核对过（见 docs/06 第四节），校验时单独统计、不算失败。
+DERIVED = {
+    0.056967: "基线 3 seed 均值 = (0.059238+0.057968+0.053695)/3",
+    0.058164: "融合 3 seed 均值 = (0.051640+0.062326+0.060526)/3",
+    0.002904: "基线 3 seed 标准差（ddof=1）",
+    0.005721: "融合 3 seed 标准差（ddof=1）",
+    0.0029: "基线标准差，四舍五入到 4 位",
+    0.0057: "融合标准差，四舍五入到 4 位",
+}
 
 
 def collect_nme() -> set[float]:
@@ -88,7 +100,7 @@ def main() -> None:
     print(f"汇总级 NME 真值：{len(nme_pool)} 个")
     print(f"权重 md5 真值：{len(md5_pool)} 个\n")
 
-    total = ok = 0
+    total = ok = derived = 0
     misses: list[tuple[str, int, str]] = []
     for doc in DOC_FILES:
         for lineno, line in enumerate(doc.read_text(encoding="utf-8").splitlines(), start=1):
@@ -98,12 +110,16 @@ def main() -> None:
                 raw = match.group(0)
                 decimals = len(raw.split(".")[1])
                 total += 1
-                if hit(float(raw), nme_pool, decimals):
+                if round(float(raw), decimals) in DERIVED or raw in {
+                        f"{v:.4f}" for v in DERIVED} or raw in {f"{v:.6f}" for v in DERIVED}:
+                    derived += 1
+                elif hit(float(raw), nme_pool, decimals):
                     ok += 1
                 else:
                     misses.append((doc.name, lineno, raw))
 
-    print(f"NME 数字 {total} 个：对上 {ok} 个，对不上 {len(misses)} 个\n")
+    print(f"NME 数字 {total} 个：CSV 里查到 {ok} 个，"
+          f"派生值（均值/标准差）{derived} 个，对不上 {len(misses)} 个\n")
     if misses:
         grouped: dict[str, list[str]] = {}
         for name, lineno, raw in misses:
