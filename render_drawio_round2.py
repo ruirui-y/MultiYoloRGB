@@ -290,6 +290,81 @@ def page_baseline():
 
 
 # ------------------------------------------------------------------ 第 2.5 页
+def page_pipeline():
+    p = Page("r2p01c", "01-怎么训练-怎么推理-怎么评测")
+    p.title("01 一次实验的完整链路：训练 → 推理 → 匹配 → 算分",
+            "对应文档 docs/01-数据集篇 二.4 与附录 B｜21 次训练全部从同一个干净起点出发")
+
+    p.ascii(
+        "+--------------------------------------------------------------+\n"
+        "| 1 训练  train_r2.py                                          |\n"
+        "|   起点 官方通用 4 通道权重（从没在这批手背数据上训过）        |\n"
+        "|   数据 hand_r2*/rgbd/data_rgbd.yaml                          |\n"
+        "|   120 轮上限 / patience 20 / batch 4 / imgsz 640 / seed N     |\n"
+        "|   产出 <输出目录>/weights/best.pt   fitness 最高的那一轮       |\n"
+        "+-----------------------------+--------------------------------+\n"
+        "                              v\n"
+        "+--------------------------------------------------------------+\n"
+        "| 2 推理  test_all.py -> ev.run_pose_model()                   |\n"
+        "|   一张图读一次、前向一次，不做批量、不做 TTA                   |\n"
+        "|   conf=0.05 / imgsz=640 / rect=False / augment=False         |\n"
+        "+-----------------------------+--------------------------------+\n"
+        "                              v\n"
+        "+--------------------------------------------------------------+\n"
+        "| 3 匹配  ev.find_best_prediction()                            |\n"
+        "|   每个预测框都和 GT 框算 IoU，取 IoU 最大的那个实例            |\n"
+        "|   IoU >= 0.50 才算命中；没命中记 None，不猜                    |\n"
+        "+-----------------------------+--------------------------------+\n"
+        "                              v\n"
+        "+--------------------------------------------------------------+\n"
+        "| 4 算分  ev.calculate_nme()                                   |\n"
+        "|   d_k = 预测点与 GT 点的像素距离                              |\n"
+        "|   NME_k = d_k / GT 框对角线    只算 visibility > 0 的点        |\n"
+        "+--------------------------------------------------------------+")
+
+    p.full("「模型是干净的」怎么证明：查每个实验目录的 args.yaml", [
+        ("t", ["检查项", "结果", "说明"],
+         [["起点权重指向谁", "!21 个全部指向官方通用 4 通道", "!没有一条指向 train_weight 里用过的手背权重"],
+          ["resume（接着上次训）", "!21 个全部 false", "!每次都从起点权重重新开始"],
+          ["第一层输入通道", "!21 个全部 4", "!启动前用 weight.shape[1] == 4 逐个验过"],
+          ["数据划分", "21 个同一套 146 / 30 / 89", "只有第 4 通道的造法不同"],
+          ["随机种子", "0 / 1 / 2 各一次", "同一配置换种子，用来量噪声地板"]]),
+        ("l", "结论：<b>唯一变量就是「第 4 通道怎么造」和「随机种子」</b>，别的都锁死了"),
+    ], "green")
+
+    p.row([
+        dict(title="训练超参（与原项目逐项一致）", color="blue", items=[
+            ("l", "轮数上限　<b>120</b>　早停 patience <b>20</b>"),
+            ("l", "batch <b>4</b>　imgsz <b>640</b>　workers 0"),
+            ("l", "优化器　ultralytics 默认 auto"),
+            ("l", "lr0 <b>5e-4</b>　lrf 0.01　warmup 10"),
+            ("l", "amp / cache　都关"),
+        ]),
+        dict(title="刻意关掉的增强", color="red", items=[
+            ("l", "<b>fliplr / flipud = 0</b>"),
+            ("l", "关键点有左右语义，翻转会把标签翻错"),
+            ("l", "<b>mosaic / mixup / copy_paste = 0</b>"),
+            ("l", "拼图破坏关键点拓扑与深度通道"),
+            ("l", "<b>hsv_h / hsv_s / hsv_v = 0</b>"),
+            ("l", "色彩增强会把第 4 通道当颜色一起变色"),
+        ]),
+    ])
+
+    p.full("推理这一步有两个坑，都在代码里", [
+        ("t", ["坑", "不这么做会怎样"],
+         [["4 通道图必须 IMREAD_UNCHANGED 读", "默认 IMREAD_COLOR 会把第 4 层<b>静默丢掉</b>，变成 3 通道照样能跑，只是深度没了"],
+          ["conf 必须压到 0.05", "门槛设高了会「框没出来 → NME 算不了」，那不是模型准，是没让它说话"]]),
+    ], "yellow")
+
+    p.full("评分口径：为什么除以框对角线，不除以图宽", [
+        ("l", "d_k　　= sqrt((预测x − 真值x)² + (预测y − 真值y)²)　　单位：像素"),
+        ("l", "NME_k = d_k ÷ GT 框对角线　　单位：无（跨图可比）"),
+        ("l", "NME　 = 所有 visibility > 0 的点的 NME_k 的平均"),
+        ("l", "除以<b>框对角线</b>而不是图宽，是为了让「手离镜头远近」不影响分数"),
+    ], "grey")
+    return p
+
+
 def page_base_result():
     p = Page("r2p01b", "01-基准实测-三代各3seed")
     p.title("01 基准实测 · 8 / 11 / 26 各跑 3 个 seed，26 均值最低",
@@ -580,9 +655,9 @@ def page_model():
 
 
 def build(out_path):
-    pages = [page_overview(), page_baseline(), page_base_result(), page_datasets(),
-             page_datasets2(), page_split(), page_discipline(), page_cross(),
-             page_candidates(), page_model()]
+    pages = [page_overview(), page_baseline(), page_pipeline(), page_base_result(),
+             page_datasets(), page_datasets2(), page_split(), page_discipline(),
+             page_cross(), page_candidates(), page_model()]
     body = "".join(p.xml() for p in pages)
     xml = ('<mxfile host="app.diagrams.net" modified="2026-12-07T00:00:00.000Z" '
            'agent="render_drawio_round2.py" version="24.0.0" type="device">'
