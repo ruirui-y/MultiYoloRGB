@@ -128,7 +128,7 @@ def draw_full() -> None:
 
 
 def draw_zoom() -> None:
-    """挑「上游滤波把洞填成白点（饱和 255）」的窗口，这才是融合要改的地方。"""
+    """挑「滤波把洞填成白点（饱和 255）」的窗口，这才是融合要改的地方。"""
     best = None
     size, step = 140, 20
     for path in sorted((DATASETS / "hand_common" / "rgbd" / "images" / "test").glob("*.png")):
@@ -179,7 +179,7 @@ def draw_zoom() -> None:
             axes[col].set_xlabel("无洞", fontsize=8)
 
     figure.suptitle(
-        f"局部放大 {size}×{size}：上游滤波把 {junk_ratio * 100:.0f}% 的像素填成了「饱和最远」（图中暗红）\n"
+        f"局部放大 {size}×{size}：滤波把 {junk_ratio * 100:.0f}% 的像素填成了「饱和最远」（图中暗红）\n"
         f"对比「真实(滤波)」的暗红假远点 与「融合(滤波)」补进去的值",
         fontsize=11.5)
     figure.tight_layout()

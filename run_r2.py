@@ -52,10 +52,20 @@ WEIGHTS = {
 # 数据集方向候选：代号 -> 数据集目录名
 DATASETS = {
     "D0": "hand_r2",             # 基准：原生 npy，洞留 0
-    "C1": "hand_r2_filtered",    # 上游滤波
+    "C1": "hand_r2_filtered",    # 滤波
     "C3": "hand_r2_median",      # 洞里填中位数
     "C4": "hand_r2_inpaint",     # 洞里填 inpaint
     "D1": "hand_r2_d1",          # 缩窄 clip 区间 1200~1700
+    "C6": "hand_r2_gen",         # 纯生成：整张图都用 26 生成的相对深度
+    "C5": "hand_r2_fuse",        # 取长补短：洞外真实、洞里对齐后的生成深度
+}
+
+# 每个阶段跑哪些条件
+STAGE_CODES = {
+    "base": ["D0"],
+    "dataset": ["C1", "C3", "C4", "D1"],
+    "fusion": ["C6", "C5"],
+    "all": ["C1", "C3", "C4", "D1", "C6", "C5"],
 }
 
 
@@ -71,8 +81,9 @@ def build_jobs(stage):
                     "seed": seed,
                     "dataset": "D0",
                 })
-    if stage in ("dataset", "all"):
-        for code in ("C1", "C3", "C4", "D1"):
+    codes = STAGE_CODES.get(stage, [])
+    if stage != "base":
+        for code in codes:
             for seed in (0, 1, 2):
                 jobs.append({
                     "name": f"{code.lower()}_26_s{seed}",
@@ -159,11 +170,24 @@ def run_eval(job, best):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--stage", default="base", choices=["base", "dataset", "all"])
+    ap.add_argument("--stage", default="base",
+                    choices=["base", "dataset", "fusion", "all"])
     ap.add_argument("--jobs", type=int, default=3, help="并行几路")
     ap.add_argument("--reuse", action="store_true",
                     help="已有 best.pt 的实验直接复用，不重训（补跑评测用）")
+    ap.add_argument("--force", action="store_true",
+                    help="无视单实例锁，强行开跑（平时不要用）")
     args = ap.parse_args()
+
+    # 单实例锁：同一个阶段不许同时开两个进程，否则两个进程写同一批目录、
+    # ultralytics 会静默建 xxx-2，最后分不清哪个是这次的产物。
+    lock = TRAIN_PROJECT / f".lock_{args.stage}"
+    TRAIN_PROJECT.mkdir(parents=True, exist_ok=True)
+    if lock.is_file() and not args.force:
+        print(f"❌ 阶段 {args.stage} 已有进程在跑（锁文件 {lock}）。")
+        print("   确认没有在跑之后删掉锁文件，或者加 --force。")
+        return 2
+    lock.write_text(str(os.getpid()), encoding="utf-8")
 
     jobs = build_jobs(args.stage)
     TRAIN_PROJECT.mkdir(parents=True, exist_ok=True)
@@ -234,6 +258,10 @@ def main():
     print(f"汇总写到 {out_csv}")
     print(f"总用时 {(time.time()-started_all)/60:.1f} 分钟")
     print("=" * 78)
+
+    # 跑完就解锁，下次才能再跑
+    if lock.is_file():
+        lock.unlink()
 
 
 if __name__ == "__main__":

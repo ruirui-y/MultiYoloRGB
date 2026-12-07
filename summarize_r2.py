@@ -23,11 +23,13 @@ EVAL_ROOT = REPO / "runs" / "r2_eval"
 # 实验名 -> (条件标签, 数据集代号, 模型)。名字是 run_r2.py 里 build_jobs 定的
 COND_LABEL = {
     "D0": "D0 原生 npy（基准）",
-    "C1": "C1 上游滤波",
+    "C1": "C1 滤波",
     "C2": "C2 洞里填零",
     "C3": "C3 填中位数",
     "C4": "C4 cv2.inpaint",
     "D1": "D1 缩窄 1200~1700",
+    "C6": "C6 纯生成",
+    "C5": "C5 融合（取长补短）",
 }
 
 
@@ -68,7 +70,11 @@ def main():
         one = read_one(d)
         if one is None:
             continue
-        model, seed, code = parse_name(d.name)
+        # cross/ 之类不是实验目录（名字里没有 _sN），直接跳过
+        try:
+            model, seed, code = parse_name(d.name)
+        except (IndexError, ValueError):
+            continue
         if args.stage:
             # base 阶段名字带 base，dataset 阶段名字不带
             is_base = d.name.startswith("base_")

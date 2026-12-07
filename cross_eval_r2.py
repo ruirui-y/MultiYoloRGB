@@ -40,12 +40,15 @@ DATASETS = {
     "C3": "hand_r2_median",
     "C4": "hand_r2_inpaint",
     "D1": "hand_r2_d1",
+    "C6": "hand_r2_gen",
+    "C5": "hand_r2_fuse",
 }
 
-# 被评测的模型：D0 的 26 三个种子 + 四个候选的 26 三个种子
+# 被评测的模型：D0 的 26 三个种子 + 各候选的 26 三个种子
 DEFAULT_MODELS = (
     ["base_26_s%d" % s for s in (0, 1, 2)]
-    + ["%s_26_s%d" % (c.lower(), s) for c in ("C1", "C3", "C4", "D1") for s in (0, 1, 2)]
+    + ["%s_26_s%d" % (c.lower(), s) for c in ("C1", "C3", "C4", "D1", "C6", "C5")
+       for s in (0, 1, 2)]
 )
 
 
@@ -82,6 +85,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--models", nargs="+", default=None, help="要评测的模型名")
     ap.add_argument("--datasets", nargs="+", default=None, help="要用的数据集代号")
+    ap.add_argument("--skip-existing", action="store_true",
+                    help="已经评过的组合直接复用，只补缺的（加 C5/C6 时用，省一半时间）")
     args = ap.parse_args()
 
     models = args.models or DEFAULT_MODELS
@@ -97,6 +102,13 @@ def main():
     for model in models:
         for code in codes:
             done += 1
+            # 已经评过的组合直接跳过，结果最后由下面「扫目录」统一汇总，
+            # 所以跳过也不会丢行。
+            old_summary = OUT / ("%s@%s" % (model, code)) / "summary.csv"
+            if args.skip_existing and old_summary.is_file():
+                print("[%2d/%2d] %-12s @ %-3s 已有，跳过" % (done, total, model, code),
+                      flush=True)
+                continue
             res, err = run_one(model, code)
             if res is None:
                 print("[%2d/%2d] %-12s @ %-3s 失败 %s" % (done, total, model, code, err), flush=True)
@@ -108,6 +120,29 @@ def main():
                   % (done, total, model, code, nme, matched, tot, ms), flush=True)
             rows.append({"model": model, "test_on": code, "nme": "%.6f" % nme,
                          "matched": matched, "total": tot, "avg_ms": ms, "error": ""})
+
+    # 汇总不靠 rows（本轮的），而是扫 OUT 下所有 <模型>@<测试集> 目录。
+    # 这样分批跑、带 --skip-existing 跑，都不会把上一次的结果覆盖掉。
+    rows = []
+    for sub in sorted(OUT.iterdir()):
+        if not sub.is_dir() or "@" not in sub.name:
+            continue
+        summary_file = sub / "summary.csv"
+        if not summary_file.is_file():
+            continue
+        model, code = sub.name.split("@", 1)
+        with open(summary_file, encoding="utf-8-sig") as handle:
+            data = list(csv.DictReader(handle))
+        if not data:
+            continue
+        row = data[0]
+        try:
+            nme_text = "%.6f" % float(row["nme"])
+        except (KeyError, ValueError):
+            continue
+        rows.append({"model": model, "test_on": code, "nme": nme_text,
+                     "matched": row.get("matched", ""), "total": row.get("total", ""),
+                     "avg_ms": row.get("avg_ms", ""), "error": ""})
 
     csv_path = OUT / "summary.csv"
     with open(csv_path, "w", encoding="utf-8", newline="") as f:

@@ -24,7 +24,7 @@ docs/
 | 你想知道 | 看这篇 |
 |---|---|
 | **现在在做什么、基准是什么、纪律是什么** | `00-约定与基准线.md` |
-| 第二轮：第 4 通道怎么造、五套数据集、训练怎么跑 | `01-数据集篇-第4通道怎么造.md` |
+| 第二轮：第 4 通道怎么造、七套数据集、训练怎么跑、六个候选谁赢 | `01-数据集篇-第4通道怎么造.md` |
 | 第二轮：模型结构方向打算改什么（还没跑） | `02-模型缝合篇-计划.md` |
 | 第一轮到底试过哪些、结论是什么 | `归档-第一轮/` 整个目录 |
 | 第一轮：深度被用成了什么 | `归档-第一轮/02-Multi-YOLO-RGB.md` |
@@ -42,8 +42,9 @@ docs/
     ▼
 第二轮（2026-12 起）  推倒重来
     · 一个基准钉死：hand_r2（原生 npy，洞不补）+ 8/11/26 各 3 seed 先比一次
-    · 先穷举「数据集」方向（C1/C3/C4/D1），全部验完才允许动「模型结构」
+    · 先穷举「数据集」方向（C1/C3/C4/D1 + 生成深度的 C6/C5），全部验完才允许动「模型结构」
     · 每组实验 3 seed，绝对降幅 < 10% 一律当噪声
+    · 已跑 27 次训练 + 147 次交叉评测；结论：六个候选没有一个赢过「什么都不修」
 ```
 
 第一轮为什么封盘、哪些结论还能引用、哪些不能，全在 `00-约定与基准线.md` 和
@@ -52,15 +53,25 @@ docs/
 ## 图怎么找
 
 第一轮的图全在 `归档-第一轮/figures/`，编号与所属文档的对应关系见
-`归档-第一轮/README-figures.md`。第二轮不再用静态图片，改用 drawio：
+`归档-第一轮/README-figures.md`。
+
+第二轮的图分两种：
 
 ```
-yolov8_rgbd_detection/YJJ_DrawIo/
-  01-RGB-RGBD.drawio              第一轮老图，不动
-  02-Multi-YOLO-RGB.drawio        第一轮老图，不动
-  03-手背深度实验-文档翻译.drawio   第一轮文档翻译版，不动
-  04-第二轮-26基准线.drawio         第二轮，多页，一页一阶段
+docs/figures-r2/                  出给 drawio 内嵌的 png（8 张，render_r2_figures.py 出）
+  ch4-seven.png                   七套第 4 通道并排
+  ch4-hist.png                    七套取值分布
+  fuse-how.png                    融合五步示意
+  split-samples.png               三个 split 叠关键点
+  base-three.png                  三代各 3 seed
+  candidates.png                  六个候选 vs 基准
+  cross-eval.png                  147 次交叉评测
+
+docs/drawio/01-数据集.drawio       11 页，方向一（render_drawio_round2.py 出）
+docs/drawio/02-模型缝合.drawio      2 页，方向二（同一脚本）
 ```
+
+第一轮的 drawio 留在 `yolov8_rgbd_detection/YJJ_DrawIo/`，只读不再改。
 
 ## 相关仓库
 
