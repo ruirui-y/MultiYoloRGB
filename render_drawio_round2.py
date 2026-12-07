@@ -170,12 +170,93 @@ class Page:
     def full(self, heading, items, color="plain", fs=11):
         self.y += self.block(heading, items, color=color, fs=fs) + GAP_Y
 
-    def ascii(self, text):
-        h = 14 + text.count("\n") * 15 + 12
-        self.add(MARGIN, self.y, W_FULL, h, escape(text),
-                 "text;html=0;fontSize=12;fontFamily=Consolas;align=left;"
-                 "verticalAlign=top;whiteSpace=wrap;")
-        self.y += h + GAP_Y
+    def arrow(self, x1, y1, x2, y2):
+        """两个框之间的一根箭头。用 edge 画，不用字符画。"""
+        cid = "e%d" % (len(self.cells) + 2)
+        self.cells.append(
+            '<mxCell id="%s" style="edgeStyle=orthogonalEdgeStyle;html=1;'
+            'endArrow=block;endFill=1;strokeWidth=2;strokeColor=#888888;" edge="1" parent="1">'
+            '<mxGeometry relative="1" as="geometry">'
+            '<mxPoint x="%d" y="%d" as="sourcePoint"/>'
+            '<mxPoint x="%d" y="%d" as="targetPoint"/>'
+            "</mxGeometry></mxCell>" % (cid, x1, y1, x2, y2))
+        self.bottom = max(self.bottom, max(y1, y2))
+
+    def flow(self, steps, color="blue", w=560, down=None, up=None):
+        """纵向流程图：一步一个圆角框，框之间画箭头。steps = [(标题, [说明行…]), …]。"""
+        x = MARGIN + (W_FULL - w) // 2
+        cx = x + w // 2
+        gap = 30
+        for i, (head, lines) in enumerate(steps):
+            inner = w - 26
+            h = 16 + LINE_H + 6
+            for t in lines:
+                h += wrapped_lines(t, inner) * LINE_H
+            h += 8
+            html = "<b>" + head + "</b><br>" + "".join(t + "<br>" for t in lines)
+            c = color
+            if isinstance(color, list):
+                c = color[i]
+            style = ("rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=top;"
+                     "spacingLeft=10;spacingTop=6;fontSize=11;" + PALETTE[c])
+            self.add(x, self.y, w, h, html, style)
+            self.y += h
+            if i < len(steps) - 1:
+                label = None
+                if down and i < len(down):
+                    label = down[i]
+                self.arrow(cx, self.y + 2, cx, self.y + gap - 2)
+                if label:
+                    self.add(cx + 12, self.y + 4, 260, 20, label,
+                             "text;html=1;fontSize=10;fontColor=#666666;"
+                             "align=left;verticalAlign=middle;")
+                self.y += gap
+
+    def hflow(self, steps, color="blue"):
+        """横向路线图：一块一步，从左到右，块之间画箭头。steps = [(标题, [说明行…]), …]。"""
+        n = len(steps)
+        gap = 46
+        bw = (W_FULL - gap * (n - 1)) // n
+        y0 = self.y
+        tallest = 0
+        x = MARGIN
+        for i, (head, lines) in enumerate(steps):
+            inner = bw - 18
+            h = 14 + LINE_H
+            for t in lines:
+                h += wrapped_lines(t, inner) * LINE_H
+            h += 12
+            html = "<b>" + head + "</b><br>" + "".join(t + "<br>" for t in lines)
+            c = color[i] if isinstance(color, list) else color
+            style = ("rounded=1;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;"
+                     "spacingLeft=6;spacingRight=6;spacingTop=6;fontSize=10;" + PALETTE[c])
+            self.add(x, self.y, bw, h, html, style)
+            tallest = max(tallest, h)
+            if i < n - 1:
+                self.arrow(x + bw + 3, y0 + h // 2, x + bw + gap - 3, y0 + h // 2)
+            x += bw + gap
+        self.y = y0 + tallest + GAP_Y
+
+    def hboxes(self, items, color="blue"):
+        """一排小方块，每块一行标题 + 几行说明。items = [(标题, [说明行…]), …]。"""
+        n = len(items)
+        bw = (W_FULL - GAP_X * (n - 1)) // n
+        y0 = self.y
+        tallest = 0
+        x = MARGIN
+        for head, lines in items:
+            inner = bw - 20
+            h = 14 + LINE_H
+            for t in lines:
+                h += wrapped_lines(t, inner) * LINE_H
+            h += 12
+            html = "<b>" + head + "</b><br>" + "".join(t + "<br>" for t in lines)
+            style = ("rounded=1;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;"
+                     "spacingLeft=6;spacingRight=6;spacingTop=6;fontSize=11;" + PALETTE[color])
+            self.add(x, self.y, bw, h, html, style)
+            tallest = max(tallest, h)
+            x += bw + GAP_X
+        self.y = y0 + tallest + GAP_Y
 
     def image(self, png, caption=None, w=W_FULL):
         """嵌一张 PNG。图就是给人看的，宽度铺满，高度按原比例算。"""
@@ -218,18 +299,16 @@ def page_overview():
           ["生成深度证明不了有效", "别用生成深度「替代」相机，要「取长补短」", "方向 1：融合进数据"]]),
     ], "blue")
 
-    p.ascii(
-        "第一轮（2026-09 ~ 2026-12）  手背 / 腹部 / 手心，8 个数据集变体，几十组训练\n"
-        "   三个硬伤：单 seed 下结论、口径来回变、基准是被修过的数据\n"
-        "        |\n"
-        "        v\n"
-        "第二轮（2026-12 起）  推倒重来\n"
-        "\n"
-        "   建 hand_r2 ──> 基准 D0 ──> 数据集方向 C1/C3/C4/D1 ──> 全部验完 ──> 方向 2\n"
-        "   （原生 npy）   （8/11/26    （只跑 26，每项 3 seed）            （改结构）\n"
-        "                   各 3 seed）\n"
-        "\n"
-        "   测试集固定 s5 那个人，89 帧，训练时从没见过")
+    p.hflow([
+        ("建 hand_r2", ["原生 npy", "265 帧三个 session"]),
+        ("基准 D0", ["8/11/26", "各 3 seed"]),
+        ("数据集方向", ["C1/C3/C4/D1", "只跑 26，各 3 seed"]),
+        ("方向 2", ["全部验完才允许", "改模型结构"]),
+    ], color=["blue", "blue", "yellow", "grey"])
+
+    p.full("测试集固定 s5 那个人，89 帧，训练时从没见过", [
+        ("l", "这一条是整轮的底线：所有成绩都在<b>没见过的人</b>身上量，不许拿同人数据充数"),
+    ], "green")
 
     p.full("「取长补短」的正确定义 —— 我曾经理解反过一次", [
         ("l", "<b>深度相机的长处</b>：每像素有绝对毫米尺度"),
@@ -295,32 +374,24 @@ def page_pipeline():
     p.title("01 一次实验的完整链路：训练 → 推理 → 匹配 → 算分",
             "对应文档 docs/01-数据集篇 二.4 与附录 B｜21 次训练全部从同一个干净起点出发")
 
-    p.ascii(
-        "+--------------------------------------------------------------+\n"
-        "| 1 训练  train_r2.py                                          |\n"
-        "|   起点 官方通用 4 通道权重（从没在这批手背数据上训过）        |\n"
-        "|   数据 hand_r2*/rgbd/data_rgbd.yaml                          |\n"
-        "|   120 轮上限 / patience 20 / batch 4 / imgsz 640 / seed N     |\n"
-        "|   产出 <输出目录>/weights/best.pt   fitness 最高的那一轮       |\n"
-        "+-----------------------------+--------------------------------+\n"
-        "                              v\n"
-        "+--------------------------------------------------------------+\n"
-        "| 2 推理  test_all.py -> ev.run_pose_model()                   |\n"
-        "|   一张图读一次、前向一次，不做批量、不做 TTA                   |\n"
-        "|   conf=0.05 / imgsz=640 / rect=False / augment=False         |\n"
-        "+-----------------------------+--------------------------------+\n"
-        "                              v\n"
-        "+--------------------------------------------------------------+\n"
-        "| 3 匹配  ev.find_best_prediction()                            |\n"
-        "|   每个预测框都和 GT 框算 IoU，取 IoU 最大的那个实例            |\n"
-        "|   IoU >= 0.50 才算命中；没命中记 None，不猜                    |\n"
-        "+-----------------------------+--------------------------------+\n"
-        "                              v\n"
-        "+--------------------------------------------------------------+\n"
-        "| 4 算分  ev.calculate_nme()                                   |\n"
-        "|   d_k = 预测点与 GT 点的像素距离                              |\n"
-        "|   NME_k = d_k / GT 框对角线    只算 visibility > 0 的点        |\n"
-        "+--------------------------------------------------------------+")
+    p.flow([
+        ("1 训练　train_r2.py", [
+            "起点：官方通用 4 通道权重（从没在这批手背数据上训过）",
+            "数据：hand_r2*/rgbd/data_rgbd.yaml",
+            "120 轮上限 / patience 20 / batch 4 / imgsz 640 / seed N",
+            "产出：weights/best.pt —— fitness 最高的那一轮"]),
+        ("2 推理　test_all.py → ev.run_pose_model()", [
+            "一张图读一次、前向一次，不做批量、不做 TTA",
+            "conf=0.05 / imgsz=640 / rect=False / augment=False"]),
+        ("3 匹配　ev.find_best_prediction()", [
+            "每个预测框都和 GT 框算 IoU，取 IoU 最大的那个实例",
+            "IoU ≥ 0.50 才算命中；没命中就记 None，不猜"]),
+        ("4 算分　ev.calculate_nme()", [
+            "d_k = 预测点与 GT 点的像素距离",
+            "NME_k = d_k ÷ GT 框对角线，只算 visibility > 0 的点"]),
+        ("5 落盘　summary.csv", [
+            "nme / matched / total / avg_ms 一行一个模型"]),
+    ], color="blue", w=640)
 
     p.full("「模型是干净的」怎么证明：查每个实验目录的 args.yaml", [
         ("t", ["检查项", "结果", "说明"],
@@ -521,10 +592,11 @@ def page_cross():
     p.title("01 交叉评测：换编码只动 5%，换模型差 78%",
             "对应文档 docs/01-数据集篇 三.7｜75 次评测（5 套测试集 × 15 个模型），全部 89/89 命中")
 
-    p.ascii(
-        "5 套测试集   D0 / C1 / C3 / C4 / D1      只有第 4 通道不同\n"
-        "15 个模型    D0 三个种子 + C1/C3/C4/D1 各三个种子   全是 26\n"
-        "75 次评测    15 × 5                          全部 89/89 命中")
+    p.hboxes([
+        ("5 套测试集", ["D0 / C1 / C3 / C4 / D1", "只有第 4 通道不同"]),
+        ("15 个模型", ["D0 三个种子", "+ C1/C3/C4/D1 各三个", "全是 26"]),
+        ("75 次评测", ["15 × 5", "全部 89/89 命中"]),
+    ], color="blue")
 
     p.full("这一步要拆开的两件事", [
         ("t", ["", "是什么", "如果它占主要，说明什么"],
@@ -573,17 +645,20 @@ def page_candidates():
     p.title("01 方向 1 · 候选清单与进度",
             "对应文档 docs/01-数据集篇 第五节｜每验完一项就把 ⬜ 改 ✅，补 mean ± std 和 CSV 路径")
 
-    p.ascii(
-        "D0  原生 npy，洞不补            基准 0.030919 +-0.006165   OK 跑完\n"
-        "C1  上游滤波 filter_depth.py      洞 0%，饱和 4~5%          OK +29.98%\n"
-        "C2  洞里填零                     与 D0 等价，只留名\n"
-        "C3  洞里填这帧中位数              洞 0%，饱和 0.44%         OK +18.09%\n"
-        "C4  cv2.inpaint(Telea) 填洞       洞 0%，饱和 4~5%          OK +26.62%\n"
-        "D1  缩窄编码 1200~1700            精度 1.97mm，饱和 52.5%   OK +16.12%\n"
-        "D2  uint16 编码                   254 级 -> 65534 级        未做\n"
-        "D3  5 通道（RGB+真实+生成）        要改第一层，不算改结构     未做\n"
-        "D4  深度专用数据增强                                        未做\n"
-        "D5  训练集扩充（886 帧无标签）                               未做")
+    p.full("方向 1 的候选清单：6 个跑完了，4 个还没碰", [
+        ("t", ["编号", "怎么造第 4 通道", "数据层结果", "成绩（3 seed 均值）", "状态"],
+         [["D0", "原生 npy，洞不补", "洞 12.75%", "!0.030919 ± 0.006165（基准）", "!✅ 跑完"],
+          ["C1", "上游滤波 filter_depth.py", "洞 0%、饱和 4~5%", "?0.040188　+29.98%", "?✅ 跑完"],
+          ["C2", "洞里填零", "与 D0 完全等价", "—", "只留名"],
+          ["C3", "洞里填这帧有效像素中位数", "洞 0%、饱和 0.44%", "?0.036513　+18.09%", "?✅ 跑完"],
+          ["C4", "cv2.inpaint(Telea) 填洞", "洞 0%、饱和 4~5%", "?0.039149　+26.62%", "?✅ 跑完"],
+          ["D1", "缩窄编码 1200~1700", "精度 1.97mm、饱和 52.5%", "?0.035902　+16.12%", "?✅ 跑完"],
+          ["D2", "uint16 编码，254 级 → 65534 级", "未做", "未做", "未做"],
+          ["D3", "5 通道（RGB + 真实 + 生成）", "要改第一层，不算改结构", "未做", "未做"],
+          ["D4", "深度专用数据增强", "未做", "未做", "未做"],
+          ["D5", "训练集扩充（s4/s6~s12 共 886 帧无标签）", "未做", "未做", "未做"]]),
+        ("l", "绿色 = 基准；红色 = 跑完了但比基准差。加号后面的百分比是「比基准差多少」"),
+    ], "yellow")
 
     p.full("四个候选全输给「什么都不修」", [
         ("t", ["条件", "seed 0", "seed 1", "seed 2", "均值", "标准差", "相对基准"],
