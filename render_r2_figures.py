@@ -1,0 +1,412 @@
+# -*- coding: utf-8 -*-
+r"""生成第二轮 drawio 要嵌的图。
+
+drawio 是给人看的，用户明确要求「不要全是文字」。这里出三张：
+  1. ch4-five.png    同一帧的五套第 4 通道并排（D0/C1/C3/C4/D1），一眼看出洞与饱和的差别
+  2. split-samples.png  三个 split 各取一帧，叠上关键点，看编号是否一致
+  3. ch4-hist.png    第 4 通道取值分布直方图，五套叠在一起
+
+用法：
+    .venv/Scripts/python.exe render_r2_figures.py
+产出到 docs/figures-r2/
+"""
+import csv
+import sys
+from pathlib import Path
+
+import cv2
+import matplotlib
+import numpy as np
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from matplotlib import font_manager
+
+REPO = Path(__file__).resolve().parent
+OUT = REPO / "docs" / "figures-r2"
+DS_ROOT = Path(r"H:\YJJ\Yolo_RGBD\Resource\hand_back\datasets")
+
+DATASETS = [
+    ("D0", "hand_r2", "原生 npy，洞不补"),
+    ("C1", "hand_r2_filtered", "上游滤波"),
+    ("C3", "hand_r2_median", "填中位数"),
+    ("C4", "hand_r2_inpaint", "cv2.inpaint"),
+    ("D1", "hand_r2_d1", "缩窄 1200~1700"),
+]
+
+
+def setup_font():
+    """让 matplotlib 能显示中文，否则标题全是方块。"""
+    for name in ("Microsoft YaHei", "Noto Sans SC", "SimHei"):
+        if any(f.name == name for f in font_manager.fontManager.ttflist):
+            plt.rcParams["font.sans-serif"] = [name]
+            break
+    plt.rcParams["axes.unicode_minus"] = False
+
+
+def read_ch4(png_path):
+    """读 4 通道 png 的第 4 层。"""
+    img = cv2.imread(str(png_path), cv2.IMREAD_UNCHANGED)
+    if img is None or img.ndim != 3 or img.shape[2] != 4:
+        return None
+    return img
+
+
+def pick_frame():
+    """挑一帧洞多的：洞里有没有东西，五套的差别才看得出来。"""
+    img_dir = DS_ROOT / "hand_r2" / "rgbd" / "images" / "test"
+    best, best_hole = None, -1
+    for p in sorted(img_dir.glob("*.png"))[:25]:
+        img = read_ch4(p)
+        if img is None:
+            continue
+        hole = float(np.mean(img[:, :, 3] == 0))
+        if hole > best_hole:
+            best, best_hole = p.stem, hole
+    return best, best_hole
+
+
+def fig_five(stem):
+    """五套第 4 通道并排，同一帧。"""
+    fig, axes = plt.subplots(1, 5, figsize=(20, 4.2))
+    for ax, (code, ds, desc) in zip(axes, DATASETS):
+        p = DS_ROOT / ds / "rgbd" / "images" / "test" / (stem + ".png")
+        img = read_ch4(p)
+        if img is None:
+            ax.text(0.5, 0.5, "缺失", ha="center")
+            ax.axis("off")
+            continue
+        ch4 = img[:, :, 3]
+        hole = float(np.mean(ch4 == 0)) * 100
+        sat = float(np.mean(ch4 == 255)) * 100
+        show = np.ma.masked_where(ch4 == 0, ch4)
+        cmap = plt.cm.turbo.copy()
+        cmap.set_bad("magenta")
+        im = ax.imshow(show, cmap=cmap, vmin=0, vmax=255)
+        ax.set_title("%s  %s\n洞 %.2f%%  饱和 %.2f%%" % (code, desc, hole, sat), fontsize=11)
+        ax.axis("off")
+    cbar = fig.colorbar(im, ax=axes, fraction=0.012, pad=0.01)
+    cbar.set_label("第 4 通道值（1~254 = 距离，255 = 饱和，洋红 = 洞）", fontsize=9)
+    fig.suptitle("同一帧的第 4 通道：%s" % stem, fontsize=13)
+    fig.savefig(OUT / "ch4-five.png", dpi=110, bbox_inches="tight")
+    plt.close(fig)
+
+
+def fig_split_samples():
+    """三个 split 各取一帧，叠上关键点，验证编号顺序一致。"""
+    fig, axes = plt.subplots(1, 3, figsize=(18, 5))
+    picks = []
+    for split in ("train", "val", "test"):
+        img_dir = DS_ROOT / "hand_r2" / "rgb" / "images" / split
+        lab_dir = DS_ROOT / "hand_r2" / "rgb" / "labels" / split
+        for p in sorted(img_dir.glob("*.jpg"))[:3]:
+            lab = lab_dir / (p.stem + ".txt")
+            if lab.is_file():
+                picks.append((split, p, lab))
+                break
+    for ax, (split, p, lab) in zip(axes, picks):
+        bgr = cv2.imread(str(p))
+        rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+        h, w = rgb.shape[:2]
+        ax.imshow(rgb)
+        parts = lab.read_text().split()
+        cx, cy, bw, bh = [float(v) for v in parts[1:5]]
+        kps = [float(v) for v in parts[5:]]
+        ax.plot([(cx - bw / 2) * w, (cx + bw / 2) * w, (cx + bw / 2) * w, (cx - bw / 2) * w,
+                 (cx - bw / 2) * w],
+                [(cy - bh / 2) * h, (cy - bh / 2) * h, (cy + bh / 2) * h, (cy + bh / 2) * h,
+                 (cy - bh / 2) * h], "-", color="lime", lw=1)
+        for i in range(7):
+            x, y = kps[i * 3] * w, kps[i * 3 + 1] * h
+            ax.plot(x, y, "o", color="red", ms=9, mfc="none", mew=2)
+            ax.text(x + 6, y - 6, "K%d" % i, color="yellow", fontsize=11,
+                    fontweight="bold", path_effects=None)
+        ax.set_title("%s　%s" % (split, p.stem), fontsize=10)
+        ax.axis("off")
+    fig.suptitle("三个 split 的关键点：编号顺序必须一致（K0 虎口 / K1 食指指尖 / K2 食指根 ...）",
+                 fontsize=13)
+    fig.savefig(OUT / "split-samples.png", dpi=110, bbox_inches="tight")
+    plt.close(fig)
+
+
+def fig_hist():
+    """五套第 4 通道的取值分布。"""
+    fig, ax = plt.subplots(figsize=(11, 4.6))
+    for code, ds, desc in DATASETS:
+        img_dir = DS_ROOT / ds / "rgbd" / "images" / "test"
+        vals = []
+        for p in sorted(img_dir.glob("*.png"))[:15]:
+            img = read_ch4(p)
+            if img is not None:
+                vals.append(img[:, :, 3].ravel())
+        if not vals:
+            continue
+        v = np.concatenate(vals)
+        ax.hist(v, bins=64, range=(0, 256), histtype="step", lw=1.6,
+                label="%s %s" % (code, desc))
+    ax.set_yscale("log")
+    ax.set_xlabel("第 4 通道值（0 = 洞，255 = 饱和）")
+    ax.set_ylabel("像素数（对数）")
+    ax.set_title("五套数据集的第 4 通道分布：洞和饱和一眼可见")
+    ax.legend(fontsize=9)
+    ax.grid(alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(OUT / "ch4-hist.png", dpi=110)
+    plt.close(fig)
+
+
+def read_base_csv():
+    """读 runs/r2_eval/runs_base.csv，返回 {模型: [ (seed, nme), ... ]}。"""
+    csv_path = REPO / "runs" / "r2_eval" / "runs_base.csv"
+    groups = {}
+    if not csv_path.is_file():
+        return groups
+    with open(csv_path, encoding="utf-8-sig") as f:
+        for row in csv.DictReader(f):
+            try:
+                nme = float(row["nme"])
+            except (KeyError, ValueError):
+                continue
+            groups.setdefault(row["model"], []).append((int(row["seed"]), nme))
+    for v in groups.values():
+        v.sort()
+    return groups
+
+
+def fig_base():
+    """三代 8/11/26 各 3 seed 的成绩：三个点 + 均值横线。
+
+    画点不画柱，因为组内跨度（37%~74%）比模型间差距（11%~20%）大，
+    柱子会让人误以为差距很大。
+    """
+    groups = read_base_csv()
+    if not groups:
+        print("  跳过 fig-base.png：runs_base.csv 还不存在")
+        return
+    order = [m for m in ("v8", "11", "26") if m in groups]
+    fig, ax = plt.subplots(figsize=(8.2, 4.6))
+    for i, model in enumerate(order):
+        items = groups[model]
+        xs = [i + (s - 1) * 0.13 for s, _ in items]
+        ys = [v for _, v in items]
+        ax.scatter(xs, ys, s=95, zorder=3,
+                   color=["#6c8ebf", "#d79b00", "#82b366"][i % 3])
+        for s, v in items:
+            ax.annotate("s%d" % s, (i + (s - 1) * 0.13, v), textcoords="offset points",
+                        xytext=(0, -16), ha="center", fontsize=8, color="#555555")
+        # 均值画在点的右侧一小段横线，不和散点抢位置
+        mean = sum(ys) / len(ys)
+        ax.hlines(mean, i + 0.30, i + 0.44, colors="black", lw=2.4, zorder=4)
+        ax.annotate("%.6f" % mean, (i + 0.46, mean), va="center", ha="left",
+                    fontsize=10, fontweight="bold")
+    ax.set_xlim(-0.55, len(order) - 0.35)
+    ax.set_xticks(range(len(order)))
+    ax.set_xticklabels(["YOLOv8n", "YOLO11n", "YOLO26n"])
+    ax.margins(y=0.16)
+    ax.set_ylabel("NME（越小越好）")
+    ax.set_title("三代在 hand_r2 上各跑 3 个 seed：黑线是均值，点是每个 seed")
+    ax.grid(alpha=0.3, axis="y")
+    fig.tight_layout()
+    fig.savefig(OUT / "base-three.png", dpi=110)
+    plt.close(fig)
+
+
+def read_dataset_csv():
+    """读 runs/r2_eval/runs_dataset.csv，返回 {代号: {seed: nme}}。"""
+    csv_path = REPO / "runs" / "r2_eval" / "runs_dataset.csv"
+    groups = {}
+    if not csv_path.is_file():
+        return groups
+    with open(csv_path, encoding="utf-8-sig") as f:
+        for row in csv.DictReader(f):
+            try:
+                nme = float(row["nme"])
+            except (KeyError, ValueError):
+                continue
+            code = row["experiment"].split("_")[0].upper()
+            groups.setdefault(code, {})[int(row["seed"])] = nme
+    return groups
+
+
+def fig_candidates():
+    """四个候选 vs 基准，按同 seed 配对画增减幅度。
+
+    画配对幅度不画绝对 NME，因为种子波动（26 自身 43.9%）比候选之间的差距还大，
+    只有同一个种子上的配对比值才看得出方向。
+    """
+    base = {}
+    csv_path = REPO / "runs" / "r2_eval" / "runs_base.csv"
+    if csv_path.is_file():
+        with open(csv_path, encoding="utf-8-sig") as f:
+            for row in csv.DictReader(f):
+                if row["model"] == "26":
+                    try:
+                        base[int(row["seed"])] = float(row["nme"])
+                    except (KeyError, ValueError):
+                        pass
+    cand = read_dataset_csv()
+    if not base or not cand:
+        print("  跳过 fig-candidates.png：还缺 runs_base.csv 或 runs_dataset.csv")
+        return
+
+    order = [("C1", "C1 上游滤波"), ("C3", "C3 填中位数"),
+             ("C4", "C4 cv2.inpaint"), ("D1", "D1 缩窄 1200~1700")]
+    order = [(c, n) for c, n in order if c in cand]
+
+    fig, ax = plt.subplots(figsize=(9.2, 4.6))
+    width = 0.24
+    seeds = sorted(base)
+    colors = ["#6c8ebf", "#82b366", "#d79b00"]
+    for k, s in enumerate(seeds):
+        xs, ys = [], []
+        for i, (code, _) in enumerate(order):
+            if s not in cand.get(code, {}):
+                continue
+            xs.append(i + (k - 1) * width)
+            ys.append((cand[code][s] / base[s] - 1) * 100)
+        ax.bar(xs, ys, width=width, label="seed %d" % s, color=colors[k % 3])
+    ax.axhline(0, color="black", lw=1.2)
+    ax.axhline(10, color="red", lw=1, ls="--")
+    ax.annotate("+10% 通过线", (len(order) - 0.52, 10), textcoords="offset points",
+                xytext=(-44, 4), fontsize=8, color="red", ha="left")
+    ax.set_xticks(range(len(order)))
+    ax.set_xticklabels([n for _, n in order])
+    ax.set_ylabel("相对基准 D0 的变化（正 = 更差）")
+    ax.set_title("四个候选全部比\"什么都不修\"更差（同 seed 配对）")
+    ax.grid(alpha=0.3, axis="y")
+    # 均值黑线画在均值高度，数字统一挂在图顶，避免压住柱子和刻度
+    top = ax.get_ylim()[1]
+    ax.set_ylim(-14, top * 1.22)
+    head = top * 1.22
+    for i, (code, _) in enumerate(order):
+        pairs = [(cand[code][s] / base[s] - 1) * 100 for s in seeds if s in cand.get(code, {})]
+        if not pairs:
+            continue
+        m = sum(pairs) / len(pairs)
+        ax.plot([i - 0.34, i + 0.34], [m, m], color="black", lw=2.2, zorder=5)
+        ax.annotate("均值 %+.1f%%" % m, (i, head), textcoords="offset points",
+                    xytext=(0, -13), ha="center", fontsize=9, fontweight="bold")
+        ax.plot([i, i], [m, head], color="black", lw=0.6, ls=":", zorder=1)
+    ax.legend(fontsize=9, loc="lower center", ncol=3, frameon=False,
+              bbox_to_anchor=(0.5, -0.20))
+    fig.tight_layout()
+    fig.savefig(OUT / "candidates.png", dpi=110)
+    plt.close(fig)
+
+
+def read_cross_csv():
+    """读交叉评测结果，返回 ({(模型, 测试集): nme}, 模型列表, 代号列表)。"""
+    csv_path = REPO / "runs" / "r2_eval" / "cross" / "summary.csv"
+    table = {}
+    models, codes = [], []
+    if not csv_path.is_file():
+        return table, models, codes
+    with open(csv_path, encoding="utf-8-sig") as f:
+        for row in csv.DictReader(f):
+            if not row["nme"]:
+                continue
+            model, code = row["model"], row["test_on"]
+            table[(model, code)] = float(row["nme"])
+            if model not in models:
+                models.append(model)
+            if code not in codes:
+                codes.append(code)
+    order = [c for c in ("D0", "C1", "C3", "C4", "D1") if c in codes]
+    return table, models, order
+
+
+def fig_cross():
+    """同一批数字换两种分组：按模型分（变化小）和按测试集分（变化大）。
+
+    这张图要回答「掉分是训练时造成的，还是测试时看不懂」。
+    左边每个簇是一个模型在 5 套测试集上的成绩，簇内几乎一条线；
+    右边每个簇是一套测试集上 5 个模型的成绩，簇内拉得很开。
+    同一批数字，只是换了分组轴。
+    """
+    table, models, codes = read_cross_csv()
+    if not table:
+        print("  跳过 cross-eval.png：还没有 runs/r2_eval/cross/summary.csv")
+        return
+
+    fig, axes = plt.subplots(1, 2, figsize=(14.0, 5.2), sharey=True)
+
+    def spread(n, half=0.34):
+        """把 n 个点均匀摊在 [-half, +half] 里；点少就居中，点多就挤紧。"""
+        if n <= 1:
+            return [0.0]
+        step = 2 * half / (n - 1)
+        return [-half + i * step for i in range(n)]
+
+    ax = axes[0]
+    for k, model in enumerate(models):
+        ys = [table[(model, c)] for c in codes if (model, c) in table]
+        if not ys:
+            continue
+        xs = [k + d for d in spread(len(ys), half=0.30)]
+        ax.scatter(xs, ys, s=40, color="#6c8ebf", zorder=3)
+        ax.vlines(k, min(ys), max(ys), color="#999999", lw=1.0, zorder=2)
+        dy = 9 if k % 2 == 0 else 21
+        ax.annotate("极差 %.1f%%" % ((max(ys) - min(ys)) / min(ys) * 100),
+                    (k, max(ys)), textcoords="offset points", xytext=(0, dy),
+                    ha="center", fontsize=7.5, color="#555555")
+    # 模型名太长，只在 x 轴上留「他是拿哪套数据训的」，种子里都一样是 seed 0
+    # 15 个模型名太长，x 轴只写「哪套数据训的」+ 种子号（竖排两行）
+    def short(m):
+        code = "D0" if m.startswith("base") else m.split("_")[0].upper()
+        seed = m.rsplit("_s", 1)[-1]
+        return code + "\ns" + seed
+    ax.set_xticks(range(len(models)))
+    ax.set_xticklabels([short(m) for m in models], fontsize=7.5)
+    ax.set_xlabel("模型（都是 26，只有训练时用的第 4 通道和随机种子不同）")
+    ax.set_title("按模型分组：换测试集只上下动 2~16%（平均 5%）", fontsize=11)
+    ax.set_ylabel("NME（越小越好）")
+    ax.grid(alpha=0.3, axis="y")
+
+    ax = axes[1]
+    for k, code in enumerate(codes):
+        ys = [table[(m, code)] for m in models if (m, code) in table]
+        if not ys:
+            continue
+        xs = [k + d for d in spread(len(ys), half=0.38)]
+        ax.scatter(xs, ys, s=34, color="#d79b00", zorder=3, alpha=0.9)
+        ax.vlines(k, min(ys), max(ys), color="#999999", lw=1.0, zorder=2)
+        ax.annotate("极差 %.0f%%" % ((max(ys) - min(ys)) / min(ys) * 100),
+                    (k, max(ys)), textcoords="offset points", xytext=(0, 11),
+                    ha="center", fontsize=9, fontweight="bold", color="#b85450")
+    ax.set_xticks(range(len(codes)))
+    ax.set_xticklabels(codes)
+    ax.set_xlabel("测试集（第 4 通道不同）")
+    ax.set_title("按测试集分组：换模型能上下动 70~90%", fontsize=11)
+    ax.grid(alpha=0.3, axis="y")
+
+    axes[0].margins(y=0.16)
+    fig.suptitle("同一批 75 次评测（5 套 × 3 seed），换一种分组就看出：掉分来自训练时",
+                 fontsize=12, y=0.99)
+    fig.tight_layout()
+    fig.savefig(OUT / "cross-eval.png", dpi=110)
+    plt.close(fig)
+
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    setup_font()
+    stem, hole = pick_frame()
+    print("挑中帧 %s（洞 %.2f%%）" % (stem, hole * 100))
+    fig_five(stem)
+    print("  出图 ch4-five.png")
+    fig_split_samples()
+    print("  出图 split-samples.png")
+    fig_hist()
+    print("  出图 ch4-hist.png")
+    fig_base()
+    print("  出图 base-three.png")
+    fig_candidates()
+    print("  出图 candidates.png")
+    fig_cross()
+    print("  出图 cross-eval.png")
+    for p in sorted(OUT.glob("*.png")):
+        print("  %-24s %8d 字节" % (p.name, p.stat().st_size))
+
+
+if __name__ == "__main__":
+    sys.exit(main())
