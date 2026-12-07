@@ -16,13 +16,15 @@ from pathlib import Path
 
 REPO = Path(r"H:\YJJ\Yolo_RGBD\MultiYoloRGB")
 DOCS = REPO / "docs"
+# 第一轮文档搬进了 归档-第一轮/，第二轮文档直接放 docs/ 根
 DOC_FILES = [
-    DOCS / "02-Multi-YOLO-RGB.md",
-    DOCS / "03-YOLO26-自生成深度对比.md",
-    DOCS / "04-腹部实验-全部实验记录.md",
-    DOCS / "05-手心实验-全部实验记录.md",
-    DOCS / "06-阶段A-深度融合.md",
-    DOCS / "07-阶段B-C-计划.md",
+    DOCS / "归档-第一轮" / "02-Multi-YOLO-RGB.md",
+    DOCS / "归档-第一轮" / "03-YOLO26-自生成深度对比.md",
+    DOCS / "归档-第一轮" / "04-腹部实验-全部实验记录.md",
+    DOCS / "归档-第一轮" / "05-手心实验-全部实验记录.md",
+    DOCS / "归档-第一轮" / "06-阶段A-深度融合.md",
+    DOCS / "归档-第一轮" / "07-阶段B-C-计划.md",
+    DOCS / "00-约定与基准线.md",
 ]
 
 NME_COLUMNS = (
@@ -37,7 +39,7 @@ SKIP_LINE_HINTS = ("python", ".venv", "clip(", "http", "runs/", "train_weight/",
                    "相关系数", "秩相关", "Spearman", "Pearson", "R²")
 
 # 派生值：由 CSV 里的原始 NME 算出来的均值/标准差，CSV 里当然查不到。
-# 每个都手工算术核对过（见 docs/06 第四节），校验时单独统计、不算失败。
+# 每个都手工算术核对过（见 docs/归档-第一轮/06 第四节），校验时单独统计、不算失败。
 DERIVED = {
     0.056967: "基线/上游滤波 3 seed 均值",
     0.058164: "融合 3 seed 均值",
@@ -56,6 +58,9 @@ DERIVED = {
     # 全图加权混合 w=0.75
     0.060825: "blend w=0.75 三个 seed 均值 = (0.054949+0.046958+0.080567)/3",
     0.017558: "blend w=0.75 三个 seed 标准差",
+    # 00-约定与基准线.md 的通过线，由基准均值/标准差乘出来
+    0.051270: "基准均值 0.056967 × 0.9，即「低 10%」的通过线",
+    0.005808: "基准标准差 0.002904 × 2，即「方差不许翻倍」的上限",
 }
 
 

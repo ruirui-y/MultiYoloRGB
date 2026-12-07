@@ -3,7 +3,7 @@
 > **先说结论**：三代模型加深度，v8 和 26 都变准了（−17.6% / −25.5%），唯独 11 加了深度几乎没变化（+1.6%）。
 > 查下来发现：11 根本没在读深度的"形状"，它只把深度当成**一张可以调亮暗的底色**，而且亮暗方向还用反了。
 > 纠正方向（反转深度重训）能拿到 −22.4%，但这是 11 独有的毛病——同样的招在 v8 上反而更差。
-> 图都在 `docs/figures/`，原始数据在 `runs/`，每个数字都能找到来源 CSV。
+> 图都在 `docs/归档-第一轮/figures/`，原始数据在 `runs/`，每个数字都能找到来源 CSV。
 > 对应画布：`yolov8_rgbd_detection/YJJ_DrawIo/02-Multi-YOLO-RGB.drawio`
 
 ---
@@ -696,7 +696,7 @@ NME：关键点像素误差 ÷ 标注框对角线，只算 visibility>0 的点�
 | `make_inverted_depth_dataset.py` | 生成反转数据 | `dataset/hand_inv`、`hand_common_inv` |
 | `make_centered_depth_dataset.py` | 生成中心化数据 | `dataset/hand_center`、`hand_common_center` |
 | `zero_depth_input_weight.py` | 第 4 路权重置零 | `yolo11_4ch/*_w4zero.pt` |
-| `render_*.py` / `show_*.py` | 出图 | `docs/figures/*.png` |
+| `render_*.py` / `show_*.py` | 出图 | `docs/归档-第一轮/figures/*.png` |
 
 训练统一用主仓 `YJJ_Pose_Scripts/03_train/train_rgbd_pose.py`（4 通道）与 `train_rgb_pose.py`（3 通道）。
 
@@ -942,7 +942,7 @@ rem 7 个标注点之间的深度差
 %PY% visualize_inverted_cases.py
 ```
 
-图落在 `docs/figures/`。
+图落在 `docs/归档-第一轮/figures/`。
 
 ### C.10 三个必须注意的坑
 
@@ -969,7 +969,7 @@ rem 7 个标注点之间的深度差
 | `make_centered_depth_dataset.py` | 中心化数据 | `hand_center`、`hand_common_center` |
 | `zero_depth_input_weight.py` | 第 4 通道权重置零 | `yolo11_4ch/*_w4zero.pt` |
 | `recompute_common_subsets.py` | 重算共同命中交集表 | `runs/*/same_frames_summary.csv` |
-| `show_*.py` / `render_*.py` / `visualize_*.py` | 出图 | `docs/figures/*.png` |
+| `show_*.py` / `render_*.py` / `visualize_*.py` | 出图 | `docs/归档-第一轮/figures/*.png` |
 
 **下一代实验（生成深度）见 `03-YOLO26-自生成深度对比.md`**：用 `yolo26n-depth.pt` 自己算深度，
 替代深度相机，与本篇第 19 节的结果对照。

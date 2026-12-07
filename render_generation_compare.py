@@ -18,7 +18,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 ROOT = Path(r"H:\YJJ\Yolo_RGBD\MultiYoloRGB")
-DOCS = ROOT / "docs"
+DOCS = ROOT / "docs" / "归档-第一轮"
 MODELS = [("YOLOv8", ROOT / "runs/depth_battery/yolov8n_rgbd_4ch/summary.csv"),
           ("YOLO11", ROOT / "runs/depth_battery/yolo11n_rgbd_4ch/summary.csv"),
           ("YOLO26", ROOT / "runs/depth_battery/yolo26n_rgbd_4ch/summary.csv")]

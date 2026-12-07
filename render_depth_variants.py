@@ -22,7 +22,7 @@ from matplotlib.patches import Patch
 REPO = Path(r"H:\YJJ\Yolo_RGBD\MultiYoloRGB")
 DATASETS = Path(r"H:\YJJ\Yolo_RGBD\Resource\hand_back\datasets")
 RAW = Path(r"H:\YJJ\Yolo_RGBD\Resource\hand_back\raw")
-FIGURES = REPO / "docs" / "figures"
+FIGURES = REPO / "docs" / "归档-第一轮" / "figures"
 
 COLUMNS = [
     ("生成深度", "hand_common_gen"),

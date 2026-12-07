@@ -1,6 +1,6 @@
 r"""手心实验的图：九模型成绩、三部位深度敏感度对照。
 
-产出（docs/figures/）：
+产出（docs/归档-第一轮/figures/）：
     fig-18-palm-scores.png        手心九组模型成绩
     fig-19-palm-vs-others.png     手背 / 腹部 / 手心 的深度敏感度对照
 
@@ -23,7 +23,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 REPO = Path(r"H:\YJJ\Yolo_RGBD\MultiYoloRGB")
-FIGURES = REPO / "docs" / "figures"
+FIGURES = REPO / "docs" / "归档-第一轮" / "figures"
 
 # (显示名, NME, 分组)
 SCORES = [

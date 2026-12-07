@@ -25,7 +25,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 REPO = Path(r"H:\YJJ\Yolo_RGBD\MultiYoloRGB")
-DOCS = REPO / "docs"
+DOCS = REPO / "docs" / "归档-第一轮"
 REAL_DS = Path(r"H:\YJJ\Yolo_RGBD\Resource\abdomen\datasets\abdomen_dataset")
 GEN_DS = Path(r"H:\YJJ\Yolo_RGBD\Resource\abdomen\datasets\abdomen_dataset_gen")
 

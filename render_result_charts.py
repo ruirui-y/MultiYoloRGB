@@ -18,7 +18,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-DOCS = Path(r"H:\YJJ\Yolo_RGBD\MultiYoloRGB\docs")
+DOCS = Path(r"H:\YJJ\Yolo_RGBD\MultiYoloRGB\docs\归档-第一轮")
 CASES = Path(r"H:\YJJ\Yolo_RGBD\MultiYoloRGB\runs\inv_visualizations")
 
 # (显示名, 定位误差, 命中, 分组)

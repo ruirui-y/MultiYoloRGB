@@ -21,7 +21,7 @@ from matplotlib.patches import FancyArrowPatch, Rectangle
 
 from ultralytics import YOLO
 
-DOCS = Path(r"H:\YJJ\Yolo_RGBD\MultiYoloRGB\docs")
+DOCS = Path(r"H:\YJJ\Yolo_RGBD\MultiYoloRGB\docs\归档-第一轮")
 FIGURES = DOCS / "figures"
 WEIGHTS = Path(r"H:\YJJ\Yolo_RGBD\MultiYoloRGB\train_weight\yolo11n_rgbd_4ch.pt")
 CHANNEL_CSV = Path(r"H:\YJJ\Yolo_RGBD\MultiYoloRGB\runs\l1_attribution_allch\channel_reference.csv")
