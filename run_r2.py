@@ -12,6 +12,7 @@ r"""第二轮手背实验的批量训练 + 批量评测。
 用法：
     python run_r2.py --stage base            # 只跑基准 9 次
     python run_r2.py --stage dataset         # 只跑数据集方向 12 次
+    python run_r2.py --stage surgery         # 方向 2：S5/S6 各 3 seed，数据锁死 D0
     python run_r2.py --stage base --jobs 3   # 并行 3 路
 
 输出：
@@ -68,6 +69,14 @@ STAGE_CODES = {
     "all": ["C1", "C3", "C4", "D1", "C6", "C5"],
 }
 
+# 方向 2（模型结构）的候选：代号 -> 传给 train_r2.py 的 --surgery 取值。
+# 这两个都只在 D0 数据集上跑——数据集方向已经定案「什么都不修最好」，
+# 改结构时必须锁住数据这一侧，才能保证两次实验只差一个变量。
+SURGERIES = {
+    "S5": "s5",   # 深度通道可学习缩放，对照组
+    "S6": "s6",   # 零门控深度支路，真加参数
+}
+
 
 def build_jobs(stage):
     """按阶段列出要跑的训练任务。"""
@@ -94,6 +103,21 @@ def build_jobs(stage):
     return jobs
 
 
+def build_surgery_jobs():
+    """方向 2 的任务：S5/S6 各 3 个 seed，数据锁死 D0。"""
+    jobs = []
+    for code in SURGERIES:
+        for seed in (0, 1, 2):
+            jobs.append({
+                "name": f"{code.lower()}_26_s{seed}",
+                "model": "26",
+                "seed": seed,
+                "dataset": "D0",
+                "surgery": SURGERIES[code],
+            })
+    return jobs
+
+
 def run_train(job, reuse=False):
     """跑一次训练，返回 (实验名, 是否成功, 权重路径, 耗时秒, 错误)。
 
@@ -113,6 +137,7 @@ def run_train(job, reuse=False):
         "--seed", str(job["seed"]),
         "--device", "0",
         "--project", "runs/train_r2",
+        "--surgery", job.get("surgery", "none"),
     ]
 
     # 复用前必须两个条件都满足：best.pt 在，且上一次日志末尾有完成标记。
@@ -171,7 +196,7 @@ def run_eval(job, best):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--stage", default="base",
-                    choices=["base", "dataset", "fusion", "all"])
+                    choices=["base", "dataset", "fusion", "all", "surgery"])
     ap.add_argument("--jobs", type=int, default=3, help="并行几路")
     ap.add_argument("--reuse", action="store_true",
                     help="已有 best.pt 的实验直接复用，不重训（补跑评测用）")
@@ -189,7 +214,7 @@ def main():
         return 2
     lock.write_text(str(os.getpid()), encoding="utf-8")
 
-    jobs = build_jobs(args.stage)
+    jobs = build_surgery_jobs() if args.stage == "surgery" else build_jobs(args.stage)
     TRAIN_PROJECT.mkdir(parents=True, exist_ok=True)
     EVAL_ROOT.mkdir(parents=True, exist_ok=True)
 

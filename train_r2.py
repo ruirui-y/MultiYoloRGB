@@ -31,6 +31,7 @@ def parse_args():
     p.add_argument("--device", default="0", help="用哪张卡，并行时给 0/1/2/3")
     p.add_argument("--channels", type=int, default=4, help="输入通道数，5 通道实验要传 5")
     p.add_argument("--project", default="runs/train_r2", help="输出根目录")
+    p.add_argument("--surgery", default="none", choices=("none", "s5", "s6"), help="模型结构手术，见 surgery_r2.py")
     return p.parse_args()
 
 
@@ -54,7 +55,17 @@ def main():
     print(f"第一层卷积输入通道: {actual}")
     assert actual == args.channels, f"模型是 {actual} 通道，但这次要 {args.channels} 通道"
 
+    # 结构手术：必须在 Model.train() 重建网络之后、建优化器之前插进去，
+    # 所以交给自定义 Trainer 的 get_model()，不能在这里改 model.model
+    trainer = None
+    if args.surgery != "none":
+        import surgery_r2
+
+        trainer = surgery_r2.make_trainer(args.surgery)
+        print(f"结构手术: {args.surgery}")
+
     model.train(
+        trainer=trainer,
         task="pose",
         data=args.data,
         epochs=args.epochs,

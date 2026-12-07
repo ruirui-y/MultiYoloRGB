@@ -27,13 +27,32 @@ sys.path.insert(0, str(REPO))
 
 import run_r2 as R                                                    # noqa: E402
 
-ALL_STAGES = ("base", "dataset", "fusion")
+ALL_STAGES = ("base", "dataset", "fusion", "surgery")
+
+
+def jobs_of(stage):
+    """某个阶段要跑的任务列表。手术阶段的任务来源与别的阶段不同。"""
+    if stage == "surgery":
+        return R.build_surgery_jobs()
+    return R.build_jobs(stage)
 
 
 def best_of(name: str):
-    """训练产物里的 best.pt；没有就返回 None。"""
+    """训练产物里的 best.pt；没有就返回 None。
+
+    注意：ultralytics 每存一次新最好成绩就写一次 best.pt，
+    所以训练到一半被杀掉也会留下 best.pt。必须同时看日志里有没有完成标记，
+    否则会把半成品当成品拿去评测（本会话就踩过一次：c5_26_s1 的成绩被半成品覆盖）。
+    """
     p = R.TRAIN_OUTPUT / name / "weights" / "best.pt"
-    return p if p.is_file() else None
+    if not p.is_file():
+        return None
+    log = R.TRAIN_PROJECT / f"{name}.log"
+    if not log.is_file():
+        return None
+    if "训练完成，结果目录" not in log.read_text(encoding="utf-8", errors="replace"):
+        return None
+    return p
 
 
 def eval_done(name: str) -> bool:
@@ -52,7 +71,7 @@ def main() -> int:
     jobs = []
     seen = set()
     for stage in stages:
-        for job in R.build_jobs(stage):
+        for job in jobs_of(stage):
             if job["name"] in seen:
                 continue
             seen.add(job["name"])
@@ -121,7 +140,13 @@ def main() -> int:
     for stage in stages:
         codes = R.STAGE_CODES.get(stage, [])
         if stage == "base":
-            picked = [r for r in rows if r["dataset"] == "D0"]
+            picked = [r for r in rows if r["dataset"] == "D0"
+                      and r["experiment"].startswith("base_")]
+        elif stage == "surgery":
+            # 手术阶段的实验名是 s5_26_s0 / s6_26_s1，数据也是 D0，
+            # 所以不能按 dataset 分，只能按名字前缀分。
+            picked = [r for r in rows
+                      if r["experiment"].split("_")[0] in ("s5", "s6")]
         else:
             picked = [r for r in rows if r["dataset"] in codes]
         if not picked:

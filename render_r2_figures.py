@@ -375,6 +375,102 @@ def fig_candidates():
     plt.close(fig)
 
 
+def fig_surgery():
+    """S5 / S6 vs 基准 D0，同 seed 配对。
+
+    S5 在数学上等价于「缩放第 0 层权重第 4 列」，表达能力没变，
+    所以它应当落在噪声里；S6 加了零门控支路，才是真的有新增表达。
+    把两者画在一起，才能一眼看出「差异是结构带来的还是重新参数化带来的」。
+    """
+    base = {}
+    csv_path = REPO / "runs" / "r2_eval" / "runs_base.csv"
+    if csv_path.is_file():
+        with open(csv_path, encoding="utf-8-sig") as f:
+            for row in csv.DictReader(f):
+                if row["model"] == "26":
+                    try:
+                        base[int(row["seed"])] = float(row["nme"])
+                    except (KeyError, ValueError):
+                        pass
+
+    cand = {}
+    csv_path = REPO / "runs" / "r2_eval" / "runs_surgery.csv"
+    if csv_path.is_file():
+        with open(csv_path, encoding="utf-8-sig") as f:
+            for row in csv.DictReader(f):
+                try:
+                    nme = float(row["nme"])
+                except (KeyError, ValueError):
+                    continue
+                code = row["experiment"].split("_")[0].upper()
+                cand.setdefault(code, {})[int(row["seed"])] = nme
+
+    if not base or not cand:
+        print("  跳过 surgery.png：还缺 runs_base.csv 或 runs_surgery.csv")
+        return
+
+    order = [("S5", "S5 通道缩放\n（对照组，数学等价）"),
+             ("S6", "S6 零门控深度支路\n（真加参数）")]
+    order = [(c, n) for c, n in order if c in cand]
+    if not order:
+        print("  跳过 surgery.png：runs_surgery.csv 里没有 S5/S6")
+        return
+
+    fig, ax = plt.subplots(figsize=(7.2, 4.8))
+    width = 0.24
+    seeds = sorted(base)
+    colors = ["#6c8ebf", "#82b366", "#d79b00"]
+    for k, s in enumerate(seeds):
+        xs, ys = [], []
+        for i, (code, _) in enumerate(order):
+            if s not in cand.get(code, {}):
+                continue
+            xs.append(i + (k - 1) * width)
+            ys.append((cand[code][s] / base[s] - 1) * 100)
+        ax.bar(xs, ys, width=width, label="seed %d" % s, color=colors[k % 3])
+
+    ax.axhline(0, color="black", lw=1.2)
+    ax.axhline(10, color="red", lw=1, ls="--")
+    # 噪声地板：基准 26 自己三个 seed 的跨度就是 43.9%，也画出来当参照
+    ax.axhspan(-43.9, 43.9, color="grey", alpha=0.10, zorder=0)
+    # 说明放左下角的空地上（那里没有任何柱子，纵向 -40~-10 是空的）；
+    # 放中间会压 S6 的 seed0 柱子，放右上角会压 S6 的均值标签。
+    ax.text(0.012, 0.115, "灰色带 = 基准自身的种子波动（43.9%）\n落在这条带里 = 与基准无法区分",
+            transform=ax.transAxes, fontsize=8, color="#555555",
+            ha="left", va="bottom")
+
+    ax.set_xticks(range(len(order)))
+    ax.set_xticklabels([n for _, n in order], fontsize=9)
+    ax.set_ylabel("相对基准 D0 的变化（正 = 更差）")
+    ax.set_title("方向二：S5 是对照组，S6 才是真正的结构改动")
+    ax.grid(alpha=0.3, axis="y")
+
+    values = [(cand[code][s] / base[s] - 1) * 100
+              for code, _ in order for s in seeds if s in cand.get(code, {})]
+    low = min(values + [-43.9, 0])
+    top = max(values + [10, 43.9])
+    ax.set_ylim(low - abs(low) * 0.12 - 3, top * 1.18)
+    head = ax.get_ylim()[1] * 0.94
+
+    for i, (code, _) in enumerate(order):
+        pairs = [(cand[code][s] / base[s] - 1) * 100 for s in seeds if s in cand.get(code, {})]
+        if not pairs:
+            continue
+        m = sum(pairs) / len(pairs)
+        ax.plot([i - 0.34, i + 0.34], [m, m], color="black", lw=2.2, zorder=5)
+        ax.annotate("均值 %+.1f%%" % m, (i, head), textcoords="offset points",
+                    xytext=(0, -12), ha="center", fontsize=9, fontweight="bold")
+        ax.plot([i, i], [m, head], color="black", lw=0.6, ls=":", zorder=1)
+
+    ax.text(0.012, 0.03, "+10% 通过线（超过就算真的变差）", transform=ax.transAxes,
+            fontsize=8, color="red", ha="left", va="bottom")
+    ax.legend(fontsize=9, loc="upper center", ncol=3, frameon=False,
+              bbox_to_anchor=(0.5, -0.13))
+    fig.tight_layout()
+    fig.savefig(OUT / "surgery.png", dpi=110, bbox_inches="tight")
+    plt.close(fig)
+
+
 def read_cross_csv():
     """读交叉评测结果，返回 ({(模型, 测试集): nme}, 模型列表, 代号列表)。"""
     csv_path = REPO / "runs" / "r2_eval" / "cross" / "summary.csv"
@@ -502,6 +598,8 @@ def main():
     print("  出图 candidates.png")
     fig_cross()
     print("  出图 cross-eval.png")
+    fig_surgery()
+    print("  出图 surgery.png")
     for p in sorted(OUT.glob("*.png")):
         print("  %-24s %8d 字节" % (p.name, p.stat().st_size))
 
