@@ -140,6 +140,23 @@ DERIVED = {
     0.004566: "S7 last 三 seed 样本标准差",
     0.1001: "s7 s1 的 gamma19 均值，见 runs/r2_eval/s7_gate.csv",
     0.2345: "s7 s2 best 的 mean_g_hole，见 runs/r2_eval/s7_gate.csv",
+    # ---- 第 4 轮：S8 DH-CA（2026-12-08）----
+    0.026263: "S8 best 三 seed 均值 = (0.028278+0.022674+0.027836)/3",
+    0.003116: "S8 best 三 seed 样本标准差",
+    0.027484: "S8 last 三 seed 均值 = (0.028741+0.025869+0.027844)/3",
+    0.001469: "S8 last 三 seed 样本标准差",
+    # alpha 终值（runs/r2_eval/s8_attn.csv，非 NME）
+    0.024917: "S8 alpha 初值 0.25*tanh(0.1)，见 eval_s8.py 与 s8_attn.csv 的对照基准",
+    0.024856: "S8 s2 best 层16 alpha 均值（s8_attn.csv），六套权重 36 个数里的最小值",
+    0.030066: "S8 s1 last 层16 alpha 最大值（s8_attn.csv），六套权重 36 个数里的最大值",
+    0.020219: "S8 六套权重 36 个 alpha 值中的全局最小（s8_attn.csv）",
+    0.0005: "S8 训练超参 lr0（不是 NME，docs/02 三.12 抄自 train_s8.py）",
+    0.001491: "S8 best(seed0) 对 E120 的逐图 NME 改善中位数（89 张 per_image.csv 现算）",
+    0.006611: "S8 best(seed1) 对 E120 的逐图 NME 改善中位数",
+    0.001890: "S8 best(seed2) 对 E120 的逐图 NME 改善中位数",
+    0.971978: "S8 s0 最佳 fitness（0.1*mAP50(B)+0.9*mAP50-95(B)，第 113 轮，results.csv 现算）",
+    0.941279: "S8 s1 最佳 fitness（第 77 轮）",
+    0.976874: "S8 s2 最佳 fitness（第 114 轮）",
 }
 
 

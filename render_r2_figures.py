@@ -637,6 +637,65 @@ def fig_s7():
     plt.close(fig)
 
 
+def read_s8_csv():
+    """读 4 组 S8/E120/D0 的 summary.csv，返回 {组名: [3 个 seed 的成绩]}。"""
+    picks = [
+        ("D0", [REPO / "runs" / "r2_eval" / ("base_26_s%d" % i) / "summary.csv" for i in range(3)]),
+        ("E120", [REPO / "runs" / "r2_eval" / ("e120_26_s%d" % i) / "summary.csv" for i in range(3)]),
+        ("S8best", [REPO / "runs" / "r2_eval" / ("s8_dhca_26_s%d_best" % i) / "summary.csv" for i in range(3)]),
+        ("S8last", [REPO / "runs" / "r2_eval" / ("s8_dhca_26_s%d_last" % i) / "summary.csv" for i in range(3)]),
+    ]
+    out = {}
+    for name, paths in picks:
+        vals = []
+        for p in paths:
+            if not p.is_file():
+                vals = []
+                break
+            with open(p, encoding="utf-8-sig") as f:
+                vals.append(float(next(csv.DictReader(f))["nme"]))
+        if len(vals) == 3:
+            out[name] = vals
+    return out
+
+
+def fig_s8():
+    """S8（双深度-洞掩码坐标注意力）对 E120 的公平对照。
+
+    横轴四组：D0 基准（早停 20）、E120（跑满 120）、S8 best、S8 last。
+    三列点必须同向才算结论 —— 这次三个 seed 全部低于 E120。
+    """
+    groups = read_s8_csv()
+    if len(groups) < 4:
+        print("  跳过 s8-vs-e120.png：四组 summary.csv 还没齐")
+        return
+    order = ["D0", "E120", "S8best", "S8last"]
+    labels = ["D0 基准\n早停 20", "E120\n跑满 120", "S8 best", "S8 last"]
+    colors = ["#999999", "#2d6a9f", "#2f6f4f", "#7fae8f"]
+    fig, ax = plt.subplots(figsize=(8.6, 4.6))
+    for i, key in enumerate(order):
+        vals = groups[key]
+        xs = [i + (j - 1) * 0.13 for j in range(3)]
+        ax.scatter(xs, vals, s=95, zorder=3, color=colors[i])
+        for j, v in enumerate(vals):
+            ax.annotate("s%d" % j, (i + (j - 1) * 0.13, v), textcoords="offset points",
+                        xytext=(0, -16), ha="center", fontsize=8, color="#555555")
+        mean = sum(vals) / 3
+        ax.hlines(mean, i + 0.30, i + 0.44, colors="black", lw=2.4, zorder=4)
+        ax.annotate("%.6f" % mean, (i + 0.46, mean), va="center", ha="left",
+                    fontsize=10, fontweight="bold")
+    ax.axhline(sum(groups["E120"]) / 3, color="#2d6a9f", ls="--", lw=1.2, alpha=0.7, zorder=1)
+    ax.set_xlim(-0.55, len(order) - 0.30)
+    ax.set_xticks(range(len(order)))
+    ax.set_xticklabels(labels)
+    ax.margins(y=0.18)
+    ax.set_ylabel("NME（越小越好）")
+    ax.set_title("S8 对 E120：三个种子全部更低（均值 −11.23%），但门控幅度只有 ±3%")
+    fig.tight_layout()
+    fig.savefig(OUT / "s8-vs-e120.png", dpi=130)
+    plt.close(fig)
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     setup_font()
@@ -662,6 +721,8 @@ def main():
     print("  出图 surgery.png")
     fig_s7()
     print("  出图 s7-vs-e120.png")
+    fig_s8()
+    print("  出图 s8-vs-e120.png")
     for p in sorted(OUT.glob("*.png")):
         print("  %-24s %8d 字节" % (p.name, p.stat().st_size))
 
