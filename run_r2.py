@@ -13,6 +13,7 @@ r"""第二轮手背实验的批量训练 + 批量评测。
     python run_r2.py --stage base            # 只跑基准 9 次
     python run_r2.py --stage dataset         # 只跑数据集方向 12 次
     python run_r2.py --stage surgery         # 方向 2：S5/S6 各 3 seed，数据锁死 D0
+    python run_r2.py --stage probe           # 探针：R3 纯 3 通道 / P176 加数据，各 3 seed
     python run_r2.py --stage base --jobs 3   # 并行 3 路
 
 输出：
@@ -50,6 +51,13 @@ WEIGHTS = {
     "26": REPO / "yolo26_4ch" / "yolo26n-pose_4ch.pt",
 }
 
+# 三代 3 通道起点权重（R3 纯 RGB 探针用）
+WEIGHTS_3CH = {
+    "v8": REPO / "weights" / "yolov8n-pose.pt",
+    "11": REPO / "weights" / "yolo11n-pose.pt",
+    "26": REPO / "weights" / "yolo26n-pose.pt",
+}
+
 # 数据集方向候选：代号 -> 数据集目录名
 DATASETS = {
     "D0": "hand_r2",             # 基准：原生 npy，洞留 0
@@ -59,6 +67,9 @@ DATASETS = {
     "D1": "hand_r2_d1",          # 缩窄 clip 区间 1200~1700
     "C6": "hand_r2_gen",         # 纯生成：整张图都用 26 生成的相对深度
     "C5": "hand_r2_fuse",        # 取长补短：洞外真实、洞里对齐后的生成深度
+    "R3": "hand_r2",             # 纯 3 通道：整个第 4 通道不要了（探针：深度到底有没有用）
+    "P176": "hand_r2_p176",      # val 那 30 张并进训练，146 -> 176 张（探针：数据量）
+    "E120": "hand_r2",           # 关掉早停、统一跑满 120 轮（探针：早停选点是不是噪声源）
 }
 
 # 每个阶段跑哪些条件
@@ -67,6 +78,24 @@ STAGE_CODES = {
     "dataset": ["C1", "C3", "C4", "D1"],
     "fusion": ["C6", "C5"],
     "all": ["C1", "C3", "C4", "D1", "C6", "C5"],
+}
+
+# 探针阶段：只回答两个"是不是白忙"的问题，都锁死 26 各 3 seed。
+#  R3   —— 把第 4 通道整个拿掉，看深度到底有没有贡献（对照组里的对照组）
+#  P176 —— val 那 30 张并进训练，看"数据集太小"是不是真瓶颈
+PROBES = ["R3", "P176", "E120"]
+
+# 单个条件的额外设定。不写就是「读 rgbd/ 的 yaml、4 通道、yolo26n_rgbd_4ch、patience 20」。
+COND_OVERRIDE = {
+    # R3 读 3 通道那套 yaml（rgb/data_rgb.yaml），起点换成官方 3 通道权重
+    "R3": {"sub": "rgb", "channels": 3, "weights": WEIGHTS_3CH},
+    # p176 把 val 并进训练之后，val 里那 30 张训练时全见过，早停已经挑不出好坏，
+    # 必须关掉（patience = epochs 就是不早停），否则会在随便哪一轮停住。
+    "P176": {"patience": 120},
+    # E120：基准的 best.pt 就是最后一轮，而 fitness 与真实 NME 相关性只有 -0.20，
+    # 三个 seed 又因为早停停在不同轮(57/71/78)。关掉早停、统一跑满，
+    # 看能不能把种子波动压下去 —— 只改这一项，其余与 D0 完全相同。
+    "E120": {"patience": 120},
 }
 
 # 方向 2（模型结构）的候选：代号 -> 传给 train_r2.py 的 --surgery 取值。
@@ -125,19 +154,28 @@ def run_train(job, reuse=False):
     上一轮因为 best.pt 找错目录而误判失败的，靠这个补跑。
     """
     name = job["name"]
-    ds_yaml = DS_ROOT / DATASETS[job["dataset"]] / "rgbd" / "data_rgbd.yaml"
+    code = job["dataset"]
+    override = COND_OVERRIDE.get(code, {})
+    sub = override.get("sub", "rgbd")
+    channels = override.get("channels", 4)
+    weights_tab = override.get("weights", WEIGHTS)
+    patience = override.get("patience", 20)
+    yaml_name = "data_rgb.yaml" if sub == "rgb" else "data_rgbd.yaml"
+    ds_yaml = DS_ROOT / DATASETS[code] / sub / yaml_name
     if not ds_yaml.is_file():
         return name, False, None, 0.0, f"数据集 yaml 不存在: {ds_yaml}"
 
     cmd = [
         str(PY), str(REPO / "train_r2.py"),
         "--data", str(ds_yaml),
-        "--weights", str(WEIGHTS[job["model"]]),
+        "--weights", str(weights_tab[job["model"]]),
         "--name", name,
         "--seed", str(job["seed"]),
         "--device", "0",
         "--project", "runs/train_r2",
         "--surgery", job.get("surgery", "none"),
+        "--channels", str(channels),
+        "--patience", str(patience),
     ]
 
     # 复用前必须两个条件都满足：best.pt 在，且上一次日志末尾有完成标记。
@@ -193,10 +231,24 @@ def run_eval(job, best):
     return name, rows[0], ""
 
 
+def build_probe_jobs():
+    """探针阶段：只回答"深度到底有没有用""数据多一点有没有用"，两个都锁死 26 各 3 seed。"""
+    jobs = []
+    for code in PROBES:
+        for seed in (0, 1, 2):
+            jobs.append({
+                "name": f"{code.lower()}_26_s{seed}",
+                "model": "26",
+                "seed": seed,
+                "dataset": code,
+            })
+    return jobs
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--stage", default="base",
-                    choices=["base", "dataset", "fusion", "all", "surgery"])
+                    choices=["base", "dataset", "fusion", "all", "surgery", "probe"])
     ap.add_argument("--jobs", type=int, default=3, help="并行几路")
     ap.add_argument("--reuse", action="store_true",
                     help="已有 best.pt 的实验直接复用，不重训（补跑评测用）")
@@ -214,7 +266,12 @@ def main():
         return 2
     lock.write_text(str(os.getpid()), encoding="utf-8")
 
-    jobs = build_surgery_jobs() if args.stage == "surgery" else build_jobs(args.stage)
+    if args.stage == "surgery":
+        jobs = build_surgery_jobs()
+    elif args.stage == "probe":
+        jobs = build_probe_jobs()
+    else:
+        jobs = build_jobs(args.stage)
     TRAIN_PROJECT.mkdir(parents=True, exist_ok=True)
     EVAL_ROOT.mkdir(parents=True, exist_ok=True)
 

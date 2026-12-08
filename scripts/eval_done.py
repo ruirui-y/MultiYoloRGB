@@ -27,13 +27,15 @@ sys.path.insert(0, str(REPO))
 
 import run_r2 as R                                                    # noqa: E402
 
-ALL_STAGES = ("base", "dataset", "fusion", "surgery")
+ALL_STAGES = ("base", "dataset", "fusion", "surgery", "probe")
 
 
 def jobs_of(stage):
-    """某个阶段要跑的任务列表。手术阶段的任务来源与别的阶段不同。"""
+    """某个阶段要跑的任务列表。手术、探针阶段的任务来源与别的阶段不同。"""
     if stage == "surgery":
         return R.build_surgery_jobs()
+    if stage == "probe":
+        return R.build_probe_jobs()
     return R.build_jobs(stage)
 
 
@@ -147,6 +149,11 @@ def main() -> int:
             # 所以不能按 dataset 分，只能按名字前缀分。
             picked = [r for r in rows
                       if r["experiment"].split("_")[0] in ("s5", "s6")]
+        elif stage == "probe":
+            # 探针 R3 用的数据集代号是 D0（和基准同一批图，只是走了 3 通道），
+            # 只能按名字前缀分，不能按 dataset。
+            picked = [r for r in rows
+                      if r["experiment"].split("_")[0] in ("r3", "p176", "e120")]
         else:
             picked = [r for r in rows if r["dataset"] in codes]
         if not picked:
