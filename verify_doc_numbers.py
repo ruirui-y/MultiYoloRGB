@@ -43,7 +43,10 @@ NME_COLUMNS = (
     "scale_mean", "scale_std", "scale_min", "scale_max",
 )
 SKIP_LINE_HINTS = ("python", ".venv", "clip(", "http", "runs/", "train_weight/",
-                   "相关系数", "秩相关", "Spearman", "Pearson", "R²")
+                   "相关系数", "秩相关", "Spearman", "Pearson", "R²",
+                   # 引用 CSV 原始字段值时会出现 0.000000（如 K3 的 median_hole_pct），
+                   # 那是「表里就是 0」的事实陈述，不是本项目的成绩数字，不进 CSV 比对。
+                   "median_hole_pct")
 
 # 派生值：由 CSV 里的原始 NME 算出来的均值/标准差，CSV 里当然查不到。
 # 每个都手工算术核对过（见 docs/归档-第一轮/06 第四节），校验时单独统计、不算失败。
