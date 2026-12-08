@@ -699,13 +699,13 @@ def fig_s8():
 def read_s8_ablation():
     """读 runs/r2_eval/s8_ablation.csv，返回 {组名: {"best": [...], "last": [...]}}。
 
-    消融四组：E120（4 通道基线）/ S8-full（原版 DH-CA）/ S8-id（关掉调制）/
-    S8-nogen（先验里生成深度置零）。每组 3 个 seed。
+    消融五组：E120（4 通道基线）/ S8-full（原版 DH-CA，幅度 0.25）/ S8-id（关掉调制）/
+    S8-nogen（先验里生成深度置零）/ S8-open（幅度放开到 1.0）。每组 3 个 seed。
     """
     path = REPO / "runs" / "r2_eval" / "s8_ablation.csv"
     if not path.is_file():
         return {}
-    want = ["E120", "S8-full", "S8-id", "S8-nogen"]
+    want = ["E120", "S8-full", "S8-id", "S8-nogen", "S8-open"]
     out = {}
     with open(path, encoding="utf-8-sig") as f:
         for row in csv.DictReader(f):
@@ -728,20 +728,24 @@ def fig_s8_ablation():
     而且 id 组自身跨度 41%，远大于它和 S8-full 的 5.95% 差距）。
     """
     groups = read_s8_ablation()
-    if len(groups) < 4:
+    order_all = ["E120", "S8-full", "S8-id", "S8-nogen", "S8-open"]
+    order = [k for k in order_all if groups.get(k, {}).get("best")]
+    if len(order) < 4:
         print("  跳过 s8-ablation.png：s8_ablation.csv 四组还没齐")
         return
-    order = ["E120", "S8-full", "S8-id", "S8-nogen"]
-    colors = {"E120": "#2d6a9f", "S8-full": "#2f6f4f", "S8-id": "#b35c00", "S8-nogen": "#8a2f6f"}
-    labels = ["E120\n4 通道基线", "S8-full\n原版 DH-CA", "S8-id\n关掉调制", "S8-nogen\n去掉生成深度"]
-    fig, axes = plt.subplots(1, 2, figsize=(12.6, 4.8), sharey=True)
+    colors = {"E120": "#2d6a9f", "S8-full": "#2f6f4f", "S8-id": "#b35c00",
+              "S8-nogen": "#8a2f6f", "S8-open": "#1f7a8c"}
+    labels = {"E120": "E120\n4 通道基线", "S8-full": "S8-full\n原版 DH-CA",
+              "S8-id": "S8-id\n关掉调制", "S8-nogen": "S8-nogen\n去掉生成深度",
+              "S8-open": "S8-open\n放开幅度到 ±100%"}
+    fig, axes = plt.subplots(1, 2, figsize=(13.2, 4.8), sharey=True)
     for ax, kind in zip(axes, ("best", "last")):
         base_mean = None
         for i, key in enumerate(order):
             vals = groups.get(key, {}).get(kind)
             if not vals:
                 continue
-            xs = [i + (j - 1) * 0.13 for j in range(3)]
+            xs = [i + (j - 1) * 0.13 for j in range(len(vals))]
             ax.scatter(xs, vals, s=90, zorder=3, color=colors[key])
             for j, v in enumerate(vals):
                 ax.annotate("s%d" % j, (xs[j], v), textcoords="offset points",
@@ -755,14 +759,92 @@ def fig_s8_ablation():
                         fontsize=9.5, fontweight="bold")
         ax.set_xlim(-0.55, len(order) - 0.22)
         ax.set_xticks(range(len(order)))
-        ax.set_xticklabels(labels, fontsize=9)
+        ax.set_xticklabels([labels[k] for k in order], fontsize=9)
         ax.margins(y=0.20)
         ax.set_title("%s（每组 3 seed）" % ("best.pt" if kind == "best" else "last.pt"))
     axes[0].set_ylabel("NME（越小越好）")
-    fig.suptitle("S8 消融归因：去掉生成深度明显更差（+12.6%），关掉调制落在噪声带内（−5.6%）",
-                 fontsize=13, fontweight="bold")
+    # 标题里的最后一句按实测数字生成，不预判 S8-open 的结果
+    title = "S8 消融归因：去掉生成深度明显更差，关掉调制落在噪声带内"
+    if groups.get("S8-open", {}).get("best") and groups.get("S8-full", {}).get("best"):
+        v_open = groups["S8-open"]["best"]
+        v_full = groups["S8-full"]["best"]
+        delta = (sum(v_open) / len(v_open) - sum(v_full) / len(v_full)) / (sum(v_full) / len(v_full))
+        title += "；放开幅度相对 S8-full %+.1f%%" % (delta * 100)
+    fig.suptitle(title, fontsize=13, fontweight="bold")
     fig.tight_layout(rect=(0, 0, 1, 0.94))
     fig.savefig(OUT / "s8-ablation.png", dpi=130)
+    plt.close(fig)
+
+
+def read_s8_5seed():
+    """读 runs/r2_eval/s8_5seed.csv，返回 {组: {best/last: {seed: NME}}}。"""
+    path = REPO / "runs" / "r2_eval" / "s8_5seed.csv"
+    out = {}
+    if not path.is_file():
+        return out
+    with open(path, encoding="utf-8-sig") as f:
+        for row in csv.DictReader(f):
+            group = row.get("group", "")
+            kind = row.get("weights", "")
+            if group not in ("E120", "S8-full") or kind not in ("best", "last") or not row.get("nme"):
+                continue
+            out.setdefault(group, {}).setdefault(kind, {})[int(row["seed"])] = float(row["nme"])
+    return out
+
+
+def read_pertest():
+    """读 stats_5seed.py 写出的配对检验结果，返回 {best/last: 行}。"""
+    path = REPO / "runs" / "r2_eval" / "s8_5seed_pertest.csv"
+    out = {}
+    if path.is_file():
+        with open(path, encoding="utf-8-sig") as f:
+            for row in csv.DictReader(f):
+                out[row["weights"]] = row
+    return out
+
+
+def fig_s8_5seed():
+    """5-seed 定音图：同一个 seed 的 E120 / S8-full 用灰线连起来（配对看方向）。"""
+    data = read_s8_5seed()
+    if len(data.get("E120", {}).get("best", {})) < 5 or len(data.get("S8-full", {}).get("best", {})) < 5:
+        print("  跳过 s8-5seed.png：s8_5seed.csv 还没凑齐 5 个 seed")
+        return
+    tests = read_pertest()
+    fig, axes = plt.subplots(1, 2, figsize=(11.8, 4.9))
+    for ax, kind in zip(axes, ("best", "last")):
+        e, s = data["E120"][kind], data["S8-full"][kind]
+        seeds = sorted(set(e) & set(s))
+        for idx, seed in enumerate(seeds):
+            ax.plot([0, 1], [e[seed], s[seed]], color="#b8b8b8", lw=1.3, zorder=1)
+            # 标签错开三层：s0/s1/s2 的 NME 常常只差 0.0004，不错开就叠成一团
+            ax.annotate("s%d" % seed, (0, e[seed]), textcoords="offset points",
+                        xytext=(-16, -4 - (idx % 3) * 10), fontsize=8, color="#666666")
+        ax.scatter([0] * len(seeds), [e[x] for x in seeds], s=95, color="#2d6a9f", zorder=3)
+        ax.scatter([1] * len(seeds), [s[x] for x in seeds], s=95, color="#2f6f4f", zorder=3)
+        mean_e = sum(e.values()) / len(e)
+        mean_s = sum(s.values()) / len(s)
+        ax.hlines(mean_e, -0.22, 0.22, colors="#2d6a9f", lw=2.2)
+        ax.hlines(mean_s, 0.78, 1.22, colors="#2f6f4f", lw=2.2)
+        ax.annotate("%.6f" % mean_e, (0.24, mean_e), va="center",
+                    fontsize=9.5, fontweight="bold", color="#2d6a9f")
+        ax.annotate("%.6f" % mean_s, (0.76, mean_s), va="center", ha="right",
+                    fontsize=9.5, fontweight="bold", color="#2f6f4f")
+        row = tests.get(kind)
+        if row:
+            better = sum(1 for x in seeds if s[x] < e[x])
+            ax.set_title("%s.pt：均值 %+.2f%%，5 seed 里 %d 个更低，配对 t p=%.4f，Wilcoxon p=%.4f"
+                         % ("best" if kind == "best" else "last",
+                            float(row["delta_pct_mean"]), better,
+                            float(row["t_p"]), float(row["wilcoxon_p"])), fontsize=10)
+        ax.set_xlim(-0.45, 1.45)
+        ax.set_xticks([0, 1])
+        ax.set_xticklabels(["E120\n4 通道基线", "S8-full\nDH-CA"], fontsize=10)
+        ax.margins(y=0.22)
+    axes[0].set_ylabel("NME（越小越好）")
+    fig.suptitle("5 个 seed 的配对对比：同一 seed 的两点连线向下 = S8 更好",
+                 fontsize=13, fontweight="bold")
+    fig.tight_layout(rect=(0, 0, 1, 0.93))
+    fig.savefig(OUT / "s8-5seed.png", dpi=130)
     plt.close(fig)
 
 
@@ -795,6 +877,8 @@ def main():
     print("  出图 s8-vs-e120.png")
     fig_s8_ablation()
     print("  出图 s8-ablation.png")
+    fig_s8_5seed()
+    print("  出图 s8-5seed.png（5 seed 没凑齐时自动跳过）")
     for p in sorted(OUT.glob("*.png")):
         print("  %-24s %8d 字节" % (p.name, p.stat().st_size))
 

@@ -41,6 +41,13 @@ NME_COLUMNS = (
     "ah_mean", "ah_std", "ah_min", "ah_max",
     "aw_mean", "aw_std", "aw_min", "aw_max",
     "scale_mean", "scale_std", "scale_min", "scale_max",
+    # 第 6 轮加的：5-seed 配对检验表（runs/r2_eval/s8_5seed_pertest.csv）、
+    # 逐图胜率与 K0~K6 逐点表（s8_5seed_extra.csv）、open 幅度体检表（s8_open_stats.csv）
+    "e120_mean", "e120_std", "s8_mean", "s8_std", "delta_pct_mean", "t_p", "wilcoxon_p",
+    "win_rate_pct", "wins_s8", "losses_s8",
+    "tanh_alpha_mean", "tanh_alpha_min", "tanh_alpha_max", "tanh_alpha_absmax", "amp",
+    *(f"k{i}_px_e120" for i in range(7)),
+    *(f"k{i}_px_s8" for i in range(7)),
 )
 SKIP_LINE_HINTS = ("python", ".venv", "clip(", "http", "runs/", "train_weight/",
                    "相关系数", "秩相关", "Spearman", "Pearson", "R²",
@@ -174,6 +181,12 @@ DERIVED = {
     0.005720: "S8-id last 3 seed 样本标准差",
     0.003460: "S8-nogen best 3 seed 样本标准差",
     0.002045: "S8-nogen last 3 seed 样本标准差",
+    # 第 6 轮：S8-open（幅度上限 0.25 → 1.0）三 seed 现算，CSV 里只有逐 seed 值
+    0.028866: "S8-open best 3 seed 均值（s8_ablation.csv 现算）",
+    0.003067: "S8-open best 3 seed 样本标准差（n−1）",
+    0.030706: "S8-open last 3 seed 均值",
+    0.001662: "S8-open last 3 seed 样本标准差",
+    0.25: "open 模式 alpha 初值（s8_dh_ca.py __init__，不是 NME）",
 }
 
 

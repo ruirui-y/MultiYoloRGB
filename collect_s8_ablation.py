@@ -3,11 +3,12 @@ r"""把 S8 消融各组的评测结果汇总成一张表（第 5 轮）。
 输入：`runs/r2_eval/<实验名>/summary.csv`（eval_s8.py 的产物，每目录一行）
 输出：`runs/r2_eval/s8_ablation.csv`（列与 s8_eval.csv 对齐，另加 group 与 k0~k6）
 
-四组：
+四组（第 6 轮追加第五组）：
     E120      e120_26_s{i}          —— 4 通道基线（不含 S8 结构）
-    S8-full   s8_dhca_26_s{i}       —— 第 4 轮已跑完的原版 S8
+    S8-full   s8_dhca_26_s{i}       —— 第 4 轮已跑完的原版 S8（门控幅度 0.25）
     S8-id     s8_id_26_s{i}         —— 消融 A：调制关掉（scale≡1）
     S8-nogen  s8_nogen_26_s{i}      —— 消融 B：先验里生成深度置零
+    S8-open   s8_open_26_s{i}       —— 消融 C：门控幅度放开到 1.0、alpha 初值 0.25
 
 没跑完的目录会被跳过并打印出来（可以边跑边汇总）。
 
@@ -28,6 +29,7 @@ GROUPS = [
     ("S8-full", "s8_dhca", "s8_dh_ca"),
     ("S8-id", "s8_id", "s8_dh_ca"),
     ("S8-nogen", "s8_nogen", "s8_dh_ca"),
+    ("S8-open", "s8_open", "s8_dh_ca"),
 ]
 # 每个 (组, 权重) 对应的评测目录模板（沿用各轮既有命名，不改名不重跑）
 DIRS = {
@@ -39,6 +41,8 @@ DIRS = {
     ("S8-id", "last"): ("s8_id_26_s{seed}_last", "last"),
     ("S8-nogen", "best"): ("s8_nogen_26_s{seed}_best", "best"),
     ("S8-nogen", "last"): ("s8_nogen_26_s{seed}_last", "last"),
+    ("S8-open", "best"): ("s8_open_26_s{seed}_best", "best"),
+    ("S8-open", "last"): ("s8_open_26_s{seed}_last", "last"),
 }
 WEIGHT_KINDS = ("best", "last")
 HEADER_HINT = "model,channels"

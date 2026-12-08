@@ -36,9 +36,10 @@ def parse_args():
     p.add_argument("--device", default="0")
     p.add_argument("--project", default="runs/train_r2")
     p.add_argument("--reduction", type=int, default=8)
-    # 第 5 轮消融开关：默认 full，行为与第 4 轮逐位一致
-    p.add_argument("--mode", default="full", choices=["full", "id", "nogen"],
-                   help="full=原逻辑 / id=关掉调制(scale≡1) / nogen=先验里生成深度置零")
+    # 消融开关：默认 full，行为与第 4 轮逐位一致
+    p.add_argument("--mode", default="full", choices=["full", "id", "nogen", "open"],
+                   help="full=原逻辑 / id=关掉调制(scale≡1) / nogen=先验里生成深度置零 / "
+                        "open=门控幅度 0.25→1.0、alpha 初值 0.25")
     return p.parse_args()
 
 

@@ -14,13 +14,16 @@ r"""S8 坐标注意力图只读体检（第 5 轮任务 1，不训练、不改�
 
 用法：
     .venv\Scripts\python.exe s8_map_stats.py
+    .venv\Scripts\python.exe s8_map_stats.py --prefix s8_open_26 --out runs/r2_eval/s8_open_stats.csv
 """
 
+import argparse
 import csv
 import sys
 from pathlib import Path
 
 import numpy as np
+import torch
 
 REPO = Path(__file__).resolve().parent
 sys.stdout.reconfigure(encoding="utf-8")
@@ -32,6 +35,15 @@ TRAIN_ROOT = Path("H:/YJJ/Yolo_RGBD/yolov8_rgbd_detection/runs/pose/runs/train_r
 OUT_CSV = REPO / "runs" / "r2_eval" / "s8_map_stats.csv"
 LAYERS = (16, 19)
 SEEDS = (0, 1, 2)
+
+
+def parse_args():
+    p = argparse.ArgumentParser(description="S8 注意力图只读体检")
+    p.add_argument("--prefix", default="s8_dhca_26",
+                   help="权重目录前缀，默认 s8_dhca_26（full）；open 消融用 s8_open_26")
+    p.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
+    p.add_argument("--out", default=str(OUT_CSV))
+    return p.parse_args()
 
 
 def impl_of(model: YOLO):
@@ -78,18 +90,20 @@ def aggregate(store):
 
 
 def main():
+    args = parse_args()
+    out_csv = Path(args.out)
     stems = sorted(
         p.stem for p in (e.REAL_IMAGES / "test").iterdir()
         if p.is_file() and p.suffix.lower() in e.IMAGE_EXTS
         and (e.LABELS / "test" / f"{p.stem}.txt").is_file()
         and (e.FUSE_IMAGES / "test" / f"{p.stem}.png").is_file()
     )
-    print(f"S8 注意力图体检: {len(stems)} 张测试图, 3 个 seed 的 best.pt")
+    print(f"S8 注意力图体检: {len(stems)} 张测试图, 权重前缀 {args.prefix}, seeds {args.seeds}")
     print("=" * 78)
 
     rows = []
-    for seed in SEEDS:
-        wpath = TRAIN_ROOT / f"s8_dhca_26_s{seed}" / "weights" / "best.pt"
+    for seed in args.seeds:
+        wpath = TRAIN_ROOT / f"{args.prefix}_s{seed}" / "weights" / "best.pt"
         if not wpath.is_file():
             print(f"[跳过] 找不到权重 {wpath}")
             continue
@@ -121,8 +135,14 @@ def main():
             if agg is None:
                 continue
             layer = impl.model[idx]
+            alpha = layer.alpha.detach().float()
             row = {"seed": seed, "weights": wpath.name, "layer": idx,
-                   "feat_ch": int(layer.alpha.shape[1])}
+                   "feat_ch": int(layer.alpha.shape[1]),
+                   "amp": float(getattr(layer, "s8_amp", 0.25)),
+                   "tanh_alpha_mean": float(torch.tanh(alpha).mean()),
+                   "tanh_alpha_min": float(torch.tanh(alpha).min()),
+                   "tanh_alpha_max": float(torch.tanh(alpha).max()),
+                   "tanh_alpha_absmax": float(torch.tanh(alpha).abs().max())}
             row.update(agg)
             rows.append(row)
             print(f"seed{seed} 层{idx}(C={row['feat_ch']}) "
@@ -131,24 +151,27 @@ def main():
                   f"a_w mean={agg['aw_mean']:.6f} 空间std={agg['aw_std']:.6f} "
                   f"[{agg['aw_min']:.4f},{agg['aw_max']:.4f}] | "
                   f"scale mean={agg['scale_mean']:.6f} 空间std={agg['scale_std']:.6f} "
-                  f"[{agg['scale_min']:.4f},{agg['scale_max']:.4f}]")
+                  f"[{agg['scale_min']:.4f},{agg['scale_max']:.4f}] | "
+                  f"tanh(alpha) {row['tanh_alpha_min']:.6f}~{row['tanh_alpha_max']:.6f} "
+                  f"(amp={row['amp']})")
 
     if not rows:
         raise SystemExit("没有采到任何统计量")
 
-    OUT_CSV.parent.mkdir(parents=True, exist_ok=True)
-    fields = ["seed", "weights", "layer", "feat_ch",
+    out_csv.parent.mkdir(parents=True, exist_ok=True)
+    fields = ["seed", "weights", "layer", "feat_ch", "amp",
+              "tanh_alpha_mean", "tanh_alpha_min", "tanh_alpha_max", "tanh_alpha_absmax",
               "ah_mean", "ah_std", "ah_min", "ah_max",
               "aw_mean", "aw_std", "aw_min", "aw_max",
               "scale_mean", "scale_std", "scale_min", "scale_max", "n_images"]
-    with OUT_CSV.open("w", encoding="utf-8-sig", newline="") as f:
+    with out_csv.open("w", encoding="utf-8-sig", newline="") as f:
         w = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
         w.writeheader()
         w.writerows(rows)
 
     print("=" * 78)
     print("判据：a_h/a_w 均值 ≈ 0.5 且空间 std ≈ 0 → 退化成常数；空间 std 明显 > 0 → 学到空间结构")
-    print(f"结果文件: {OUT_CSV}")
+    print(f"结果文件: {out_csv}")
 
 
 if __name__ == "__main__":

@@ -11,6 +11,7 @@ r"""S8 消融的统计汇总（第 5 轮，只读 CSV，不跑训练/评测）�
     S8-full   best: s8_dhca_26_s{i}_best last: s8_dhca_26_s{i}_last
     S8-id     best: s8_id_26_s{i}_best   last: s8_id_26_s{i}_last
     S8-nogen  best: s8_nogen_26_s{i}_best last: s8_nogen_26_s{i}_last
+    S8-open   best: s8_open_26_s{i}_best  last: s8_open_26_s{i}_last
 
 用法：
     .venv\Scripts\python.exe s8_ablation_stats.py
@@ -24,7 +25,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent
 R2 = REPO / "runs" / "r2_eval"
 SEEDS = (0, 1, 2)
-GROUP_ORDER = ["E120", "S8-full", "S8-id", "S8-nogen"]
+GROUP_ORDER = ["E120", "S8-full", "S8-id", "S8-nogen", "S8-open"]
 DIRS = {
     ("E120", "best"): ("e120_26_s{seed}", "best"),
     ("E120", "last"): ("e120_last_26_s{seed}", "last"),
@@ -34,6 +35,8 @@ DIRS = {
     ("S8-id", "last"): ("s8_id_26_s{seed}_last", "last"),
     ("S8-nogen", "best"): ("s8_nogen_26_s{seed}_best", "best"),
     ("S8-nogen", "last"): ("s8_nogen_26_s{seed}_last", "last"),
+    ("S8-open", "best"): ("s8_open_26_s{seed}_best", "best"),
+    ("S8-open", "last"): ("s8_open_26_s{seed}_last", "last"),
 }
 
 

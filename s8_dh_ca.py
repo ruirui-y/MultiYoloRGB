@@ -51,11 +51,13 @@ SIBLING = REPO.parent
 # 两套数据集的 images 根目录（stem 一一对应，89 帧 test 已核全部同名）
 FUSE_IMAGES = SIBLING / "Resource" / "hand_back" / "datasets" / "hand_r2_fuse" / "rgbd" / "images"
 
-# 三种运行模式（第 5 轮消融开关）：
-#   full  —— 原逻辑，逐位不变（第 4 轮的 S8 就是这么跑的）
+# 四种运行模式（第 5 轮消融开关 + 第 6 轮门控幅度消融）：
+#   full  —— 原逻辑，逐位不变（第 4 轮的 S8 就是这么跑的）：幅度 0.25、alpha 初值 0.1
 #   id    —— 消融 A：结构与初始化全同，只把调制关掉（scale ≡ 1.0）
 #   nogen —— 消融 B：调制正常，只把先验里的生成深度那一路置零
-VALID_MODES = ("full", "id", "nogen")
+#   open  —— 消融 C：把幅度上限从 0.25 放开到 1.0，alpha 初值 0.25
+#            （初始约 ±24%，最大可学到 ±100%，用来看"小幅有界"是不是限制项）
+VALID_MODES = ("full", "id", "nogen", "open")
 
 from ultralytics import YOLO  # noqa: E402,F401
 from ultralytics.data.loaders import LoadPilAndNumpy  # noqa: E402
@@ -185,8 +187,11 @@ class DepthHoleCoordAttnWrapper(nn.Module):
         # H/W 两个方向各自回到 feat_ch
         self.conv_h = nn.Conv2d(mid, feat_ch, kernel_size=1)
         self.conv_w = nn.Conv2d(mid, feat_ch, kernel_size=1)
-        # 有界门控强度：scale = 1 + 0.25·tanh(alpha)·(a_h·a_w − 0.5)·2 ∈ [0.75, 1.25]
-        self.alpha = nn.Parameter(torch.full((1, feat_ch, 1, 1), 0.1))
+        # 有界门控强度：full/id/nogen 用 scale = 1 + 0.25·tanh(alpha)·(a_h·a_w − 0.5)·2 ∈ [0.75, 1.25]
+        # open 消融把幅度放开到 1.0（alpha 初值 0.25）→ 初始约 ±24%，最大可学到 ±100%
+        self.s8_amp = 1.0 if mode == "open" else 0.25
+        init_alpha = 0.25 if mode == "open" else 0.1
+        self.alpha = nn.Parameter(torch.full((1, feat_ch, 1, 1), init_alpha))
 
         # 注意：这里不用 zeros_ 初始化 conv_h/conv_w。
         # 曾经写过 zeros_，单元自检④立刻抓到 conv_shared 的梯度恒为 0：
@@ -215,7 +220,10 @@ class DepthHoleCoordAttnWrapper(nn.Module):
         a_h = torch.sigmoid(self.conv_h(y_h))                 # (B,C,H,1)
         a_w = torch.sigmoid(self.conv_w(y_w.transpose(2, 3)))  # (B,C,1,W)
 
-        scale = 1.0 + 0.25 * torch.tanh(self.alpha) * (a_h * a_w - 0.5) * 2.0
+        # 调制幅度：full/id/nogen = 0.25（有界 ±25%）；open = 1.0（最大 ±100%）。
+        # getattr 兜底：第 4/5 轮的 checkpoint 没有 s8_amp 属性，必须按 0.25 走，逐位不变。
+        amp = getattr(self, "s8_amp", 0.25)
+        scale = 1.0 + amp * torch.tanh(self.alpha) * (a_h * a_w - 0.5) * 2.0
         return a_h, a_w, scale
 
     def forward(self, x):
@@ -297,6 +305,7 @@ def mode_selfcheck(model, mode="full", verbose=True):
         full  —— 先验第 2 路必须等于输入的第 5 路（生成深度真的进来了）
         nogen —— 先验第 2 路必须恒 0，且第 1/3 路正常非零
         id    —— 层 16 的前向输出必须与它 base 的输出逐位相同（调制真的关掉了）
+        open  —— 第 0 层先验正常，且初始 scale 的展开幅度明显宽于 full 的 ±2.5%
     """
     impl = model if hasattr(model, "model") else model
     layer0 = impl.model[0]
@@ -329,6 +338,22 @@ def mode_selfcheck(model, mode="full", verbose=True):
         assert torch.equal(modulated, plain), \
             f"id 自检失败：调制没关掉 max|Δ|={float((modulated - plain).abs().max()):.3e}"
         detail = f"层16 输入 {in_ch} 通道探针：输出 == base 输出（逐位），max|Δ|=0.0e+00"
+    elif mode == "open":
+        # open 模式：结构参数一个不多不少，只把门控幅度与 alpha 初值放开
+        in_ch = _in_channels(layer16)
+        probe = torch.randn(1, in_ch, 16, 16)
+        with torch.no_grad():
+            out = layer16.base(probe)
+            _, _, scale = layer16._attention(out, prior)
+        lo = float(scale.min())
+        hi = float(scale.max())
+        spread = max(abs(lo - 1.0), abs(hi - 1.0))
+        assert float(layer16.s8_amp) == 1.0, f"open 自检失败：幅度不是 1.0（{layer16.s8_amp}）"
+        assert abs(float(layer16.alpha.detach().mean()) - 0.25) < 1e-6, \
+            f"open 自检失败：alpha 初值不是 0.25（{float(layer16.alpha.detach().mean()):.4f}）"
+        assert spread > 0.05, f"open 自检失败：初始 scale 只展开 ±{spread * 100:.1f}%，没放宽"
+        detail = (f"层16 初始 scale ∈ [{lo:.4f}, {hi:.4f}]（±{spread * 100:.1f}%）；"
+                  f"alpha 初值 0.25、幅度 1.0（full 是 ±{0.25 * math.tanh(0.1) * 100:.1f}%）")
     else:
         assert torch.equal(prior[:, 1], fake[:, 4]), "full 自检失败：先验第 2 路不是输入第 5 路"
         detail = "生成深度 == 输入第 5 路（逐位）"

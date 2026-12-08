@@ -13,6 +13,7 @@ md 给 AI（报错原文、路径、命令），drawio 给人（结构、流向�
 """
 import argparse
 import base64
+import csv
 import math
 import struct
 import sys
@@ -24,6 +25,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 REPO = Path(__file__).resolve().parent
 DRAWIO_DIR = REPO / "docs" / "drawio"
 FIG_DIR = REPO / "docs" / "figures-r2"
+R2_EVAL = REPO / "runs" / "r2_eval"
 DEFAULT_OUT = DRAWIO_DIR / "01-数据集.drawio"
 
 W_FULL = 820
@@ -1380,21 +1382,23 @@ def page_s8_ablation():
               "比 E120 <b>还差 12.60%</b>，逐图 57:210 —— 深度先验才是主要来源。"),
     ], "green")
     p.image(FIG_DIR / "s8-ablation.png",
-            "四组各 3 个种子；蓝虚线是 E120 的均值 0.029586（best）/ 0.028881（last）", w=1260)
-    p.full("两组消融各改了什么", [
+            "五组各 3 个种子（S8-open 是第 6 轮补的第五组）；蓝虚线是 E120 的均值 0.029586（best）/ 0.028881（last）", w=1260)
+    p.full("三组消融各改了什么（full 之外的对照组）", [
         ("t", ["组", "改了什么", "跑之前的期望", "实测（best 均值 / 相对 E120）"],
          [["S8-full", "原版：调制 + 真实深度 + 生成深度 + 洞掩码", "—", "!0.026263 / −11.23%（3/3 更低）"],
           ["S8-id", "forward 直接 out × 1.0，注意力参数一个不用", "等价 E120，掉回 0.029586", "0.027925 / −5.62%（2/3 更低）"],
-          ["S8-nogen", "调制照常，只把先验第 2 路（生成深度）置零", "增益消失，掉回 0.029586", "?0.033315 / +12.60%（1/3 更低）"]]),
+          ["S8-nogen", "调制照常，只把先验第 2 路（生成深度）置零", "增益消失，掉回 0.029586", "?0.033315 / +12.60%（1/3 更低）"],
+          ["S8-open", "结构照常，幅度上限 0.25 → 1.0、alpha 初值 0.1 → 0.25", "放开后能学到更大的调制", "?0.028866 / −2.43%（2/3 更低）"]]),
         ("l", "三组同结构、同初始化、同超参（120 轮跑满、batch 4 / imgsz 640 / hsv 0 / fliplr 0 / mosaic 0）。"),
     ], "plain")
-    p.full("四组总表（3 seed）", [
+    p.full("五组总表（3 seed；S8-open 与 5-seed 定音见第 10 页）", [
         ("t", ["组", "best 逐 seed", "best 均值", "best std", "last 均值", "last std", "相对 E120（best）"],
          [["E120（4 通道基线）", "0.029975 / 0.029556 / 0.029228", "!0.029586", "!0.000374",
            "!0.028881", "!0.001679", "—"],
           ["S8-full", "0.028278 / 0.022674 / 0.027836", "0.026263", "0.003116", "0.027484", "0.001469", "!−11.23%（3/3）"],
           ["S8-id", "0.032743 / 0.027810 / 0.023222", "0.027925", "0.004762", "0.027882", "0.005720", "−5.62%（2/3）"],
-          ["S8-nogen", "0.034310 / 0.029467 / 0.036170", "?0.033315", "0.003460", "0.030042", "0.002045", "?+12.60%（1/3）"]]),
+          ["S8-nogen", "0.034310 / 0.029467 / 0.036170", "?0.033315", "0.003460", "0.030042", "0.002045", "?+12.60%（1/3）"],
+          ["S8-open", "0.025930 / 0.028619 / 0.032050", "0.028866", "0.003067", "0.030706", "0.001662", "−2.43%（2/3）"]]),
     ], "plain")
     p.row([
         {"title": "逐图胜率（3 seed 共 267 张）", "items": [
@@ -1430,6 +1434,7 @@ def page_s8_ablation():
             ("l", "生成深度先验是 S8 收益的主要来源：切掉它比 E120 差 12.60%，逐图 257:10。"),
             ("l", "id 组量出噪声地板：等价 E120 却低 5.62%，组内跨度 41.00%。"),
             ("l", "注意力确实算出非均匀图（空间 std 0.065~0.099），不是退化成常数。"),
+            ("l", "小幅度有界调制是对的：放开上限到 ±100%（open）反而更差 +9.91%，K3 从 40.15 退到 53.24。"),
             ("l", "--mode 开关没污染原逻辑：full 的前向/反向与 fa2cde1 逐位相同，重评 0.028278 一致。"),
         ], "color": "green", "fs": 10},
         {"title": "不能说的", "items": [
@@ -1568,6 +1573,169 @@ def make_file(pages):
             + body + "</mxfile>")
 
 
+def read_csv_rows(path):
+    """把一个 CSV 读成字典列表；文件还没生成就返回空表（页面照出，不炸）。"""
+    if not Path(path).is_file():
+        return []
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def page_r6_verdict():
+    """第 6 轮定音页：E120 vs S8-full 各 5 seed 的配对检验 + S8-open 幅度消融。
+
+    这一页回答两件事：3 seed 挣到的 11% 是不是运气；把 0.25 的幅度上限
+    放开到 1.0 会不会更好。表里的数字全部在渲染时直读 runs/r2_eval/ 的 CSV。
+    """
+    five = read_csv_rows(R2_EVAL / "s8_5seed.csv")
+    tests = {r["weights"]: r for r in read_csv_rows(R2_EVAL / "s8_5seed_pertest.csv")}
+    extra = {r["weights"]: r for r in read_csv_rows(R2_EVAL / "s8_5seed_extra.csv")}
+    abla = read_csv_rows(R2_EVAL / "s8_ablation.csv")
+    open_stats = read_csv_rows(R2_EVAL / "s8_open_stats.csv")
+
+    def pick(rows, group, kind):
+        return [float(r["nme"]) for r in rows
+                if r.get("group") == group and r.get("weights") == kind and r.get("nme")]
+
+    def mean(vals):
+        return sum(vals) / len(vals) if vals else float("nan")
+
+    def by_seed(group, kind):
+        """{seed: NME}，只取跑完并有成绩的行。"""
+        return {int(r["seed"]): float(r["nme"]) for r in five
+                if r["group"] == group and r["weights"] == kind and r.get("nme")}
+
+    def lower_count(kind):
+        """S8-full 比 E120 更低的 seed 个数。"""
+        e, s = by_seed("E120", kind), by_seed("S8-full", kind)
+        return sum(1 for k in e if k in s and s[k] < e[k])
+
+    def f6(x):
+        return "%.6f" % x if x == x else "—"
+
+    seed_rows = []
+    all_seeds = sorted({int(r["seed"]) for r in five}) or [0, 1, 2, 3, 4]
+    for seed in all_seeds:
+        cells = ["s%d" % seed]
+        for kind in ("best", "last"):
+            e, s = by_seed("E120", kind), by_seed("S8-full", kind)
+            if seed in e and seed in s:
+                delta = (s[seed] - e[seed]) / e[seed] * 100
+                cells += [f6(e[seed]), f6(s[seed]), "%.2f%%" % delta]
+            else:
+                cells += ["—", "—", "—"]
+        seed_rows.append(cells)
+
+    p = Page("m2p09", "02-第6轮定音-5seed配对与幅度消融", w_full=1260, gap_y=28)
+    p.title("02 第 6 轮收官：5 个 seed 的配对对比 + 放开门控幅度的消融",
+            "对应文档 docs/02-模型缝合篇 三.14｜E120 与 S8-full 各补 2 个 seed（s3/s4），S8-open 另跑 3 seed，"
+            "全部 120 轮跑满、89 张换人测试集")
+
+    if tests:
+        lines = []
+        for kind in ("best", "last"):
+            row = tests.get(kind)
+            if not row:
+                continue
+            ex = extra.get(kind, {})
+            lines.append(("l", "%s：E120 %s → S8-full %s，均值变化 <b>%s</b>，逐 seed %d/%d 更低；"
+                               "配对 t 检验 p=%s，Wilcoxon p=%s；逐图 %s : %s。"
+                          % (kind, f6(float(row["e120_mean"])), f6(float(row["s8_mean"])),
+                             "%.2f%%" % float(row["delta_pct_mean"]), lower_count(kind), len(by_seed("E120", kind)),
+                             "%.4f" % float(row["t_p"]), "%.4f" % float(row["wilcoxon_p"]),
+                             ex.get("wins_s8", "?"), ex.get("losses_s8", "?"))))
+        p.full("一句话结论", lines, "green")
+    else:
+        p.full("一句话结论", [("l", "5 seed 数据还没跑完（runs/r2_eval/s8_5seed_pertest.csv 未生成）。")], "red")
+
+    if seed_rows:
+        p.full("逐 seed 配对明细（同一个 seed 两行的 best/last 直接可比）", [
+            ("t", ["seed", "E120 best", "S8-full best", "best 变化",
+                   "E120 last", "S8-full last", "last 变化"], seed_rows),
+        ], "plain")
+
+    five_seed_rows = []
+    for kind in ("best", "last"):
+        row = tests.get(kind)
+        if not row:
+            continue
+        ex = extra.get(kind, {})
+        five_seed_rows.append([
+            kind,
+            f6(float(row["e120_mean"])),
+            f6(float(row["s8_mean"])),
+            "!%.2f%%" % float(row["delta_pct_mean"]) if float(row["delta_pct_mean"]) < 0
+            else "?%.2f%%" % float(row["delta_pct_mean"]),
+            "%d / %d" % (lower_count(kind), len(by_seed("E120", kind))),
+            "%.4f" % float(row["t_p"]),
+            "%.4f" % float(row["wilcoxon_p"]),
+            "%s : %s（%.2f%%）" % (ex.get("wins_s8", "?"), ex.get("losses_s8", "?"),
+                                   float(ex.get("win_rate_pct", 0.0))),
+        ])
+    if five_seed_rows:
+        p.full("5-seed 聚合与配对检验", [
+            ("t", ["权重", "E120 均值（5 seed）", "S8-full 均值（5 seed）", "均值变化",
+                   "逐 seed 更低", "配对 t p", "Wilcoxon p", "逐图胜率（445 张）"], five_seed_rows),
+            ("l", "5 个样本时 Wilcoxon 的最小可能 p 就是 0.0625：p 贴着这个数说明每一对都同向，"
+                  "不是「检验不显著」。"),
+        ], "plain")
+
+    if (R2_EVAL / "s8_5seed.csv").is_file():
+        p.image(FIG_DIR / "s8-5seed.png",
+                "5 个 seed 的配对连线：同一个 seed 的两个点连起来向下 = S8-full 更好", w=1260)
+
+    abla_rows = []
+    means = {}
+    for group in ("E120", "S8-full", "S8-open"):
+        for kind in ("best", "last"):
+            vals = pick(abla, group, kind)
+            if vals:
+                means[(group, kind)] = mean(vals)
+    e120_best = means.get(("E120", "best"), float("nan"))
+    full_best = means.get(("S8-full", "best"), float("nan"))
+    for group in ("E120", "S8-full", "S8-open"):
+        b, l = means.get((group, "best")), means.get((group, "last"))
+        if b is None and l is None:
+            continue
+        cells = [group, f6(b) if b is not None else "—", f6(l) if l is not None else "—"]
+        if group == "E120":
+            cells += ["—", "—"]
+        else:
+            d120 = (b - e120_best) / e120_best * 100 if b is not None else float("nan")
+            cells.append(("!" if d120 < 0 else "?") + "%.2f%%" % d120)
+            if group == "S8-full":
+                cells.append("—")
+            else:
+                dfull = (b - full_best) / full_best * 100 if b is not None else float("nan")
+                cells.append(("!" if dfull < 0 else "?") + "%.2f%%" % dfull)
+        abla_rows.append(cells)
+    if abla_rows:
+        p.full("门控幅度消融：S8-open（幅度上限 0.25 → 1.0，alpha 初值 0.1 → 0.25）", [
+            ("t", ["组", "best 均值（3 seed）", "last 均值（3 seed）",
+                   "相对 E120（best）", "相对 S8-full（best）"], abla_rows),
+        ], "plain")
+
+    if open_stats:
+        rows = []
+        for row in open_stats:
+            rows.append([
+                "s%s" % row.get("seed", "?"),
+                "层%s" % row.get("layer", "?"),
+                "%.6f" % float(row["scale_mean"]) if row.get("scale_mean") else "—",
+                ("%.4f ~ %.4f" % (float(row["scale_min"]), float(row["scale_max"])))
+                if row.get("scale_min") and row.get("scale_max") else "—",
+                "%.4f" % float(row["tanh_alpha_mean"]) if row.get("tanh_alpha_mean") else "—",
+                ("%.4f ~ %.4f" % (float(row["tanh_alpha_min"]), float(row["tanh_alpha_max"])))
+                if row.get("tanh_alpha_min") and row.get("tanh_alpha_max") else "—",
+            ])
+        p.full("S8-open 的 scale 实际范围（89 张测试图）", [
+            ("t", ["seed", "层", "scale 均值", "scale 范围", "tanh(alpha) 均值", "tanh(alpha) 范围"], rows),
+            ("l", "对照：S8-full 的 scale 只有 0.972~1.017（±2.7%）——放开上限后模型真把幅度用起来了吗，看这张表。"),
+        ], "plain")
+
+    return p
+
+
 def build_all(out_dir):
     """两个方向各一个文件。用户要求：方向一一个，方向二一个。"""
     out_dir = Path(out_dir)
@@ -1602,7 +1770,8 @@ def build_all(out_dir):
                   page_s7_result(),                # S7 跑完了
                   page_s8_arch(),                  # S8 网络结构原理图（第 6 轮新增）
                   page_s8_result(),                # S8 成绩
-                  page_s8_ablation()]              # S8 消融归因
+                  page_s8_ablation(),              # S8 消融归因
+                  page_r6_verdict()]               # 第 6 轮定音：5 seed 配对 + 幅度消融
 
     result = []
     for name, pages in (("01-数据集.drawio", dir1_pages), ("02-模型缝合.drawio", dir2_pages)):

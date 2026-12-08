@@ -45,6 +45,7 @@ VARIANTS = [
     ("S8-full", "s8_dhca_26_s0", 5, "CleanStemCacheWrapper + 层 16/19 DH-CA"),
     ("S8-id", "s8_id_26_s0", 5, "同上，但 scale 恒 1（调制关掉）"),
     ("S8-nogen", "s8_nogen_26_s0", 5, "同上，但先验里生成深度置零"),
+    ("S8-open", "s8_open_26_s0", 5, "同上，但幅度上限 0.25 → 1.0（alpha 初值 0.25）"),
 ]
 
 
