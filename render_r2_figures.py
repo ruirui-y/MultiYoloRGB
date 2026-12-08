@@ -696,6 +696,76 @@ def fig_s8():
     plt.close(fig)
 
 
+def read_s8_ablation():
+    """读 runs/r2_eval/s8_ablation.csv，返回 {组名: {"best": [...], "last": [...]}}。
+
+    消融四组：E120（4 通道基线）/ S8-full（原版 DH-CA）/ S8-id（关掉调制）/
+    S8-nogen（先验里生成深度置零）。每组 3 个 seed。
+    """
+    path = REPO / "runs" / "r2_eval" / "s8_ablation.csv"
+    if not path.is_file():
+        return {}
+    want = ["E120", "S8-full", "S8-id", "S8-nogen"]
+    out = {}
+    with open(path, encoding="utf-8-sig") as f:
+        for row in csv.DictReader(f):
+            group = row.get("group", "")
+            kind = row.get("weights", "")
+            if group not in want or kind not in ("best", "last"):
+                continue
+            if not row.get("nme"):
+                continue
+            out.setdefault(group, {}).setdefault(kind, []).append(float(row["nme"]))
+    # 每个 seed 一行，按 seed 排序保证点是 s0/s1/s2 顺序
+    return {g: {k: v for k, v in d.items() if len(v) == 3} for g, d in out.items()}
+
+
+def fig_s8_ablation():
+    """S8 消融归因：关掉调制（id）与去掉生成深度（nogen）各跑 3 seed。
+
+    左图 best、右图 last。实测结果：nogen 明显比 E120 更差（best +12.60%），
+    说明生成深度这一路是真在起作用；id 只在噪声带内（best −5.62%，
+    而且 id 组自身跨度 41%，远大于它和 S8-full 的 5.95% 差距）。
+    """
+    groups = read_s8_ablation()
+    if len(groups) < 4:
+        print("  跳过 s8-ablation.png：s8_ablation.csv 四组还没齐")
+        return
+    order = ["E120", "S8-full", "S8-id", "S8-nogen"]
+    colors = {"E120": "#2d6a9f", "S8-full": "#2f6f4f", "S8-id": "#b35c00", "S8-nogen": "#8a2f6f"}
+    labels = ["E120\n4 通道基线", "S8-full\n原版 DH-CA", "S8-id\n关掉调制", "S8-nogen\n去掉生成深度"]
+    fig, axes = plt.subplots(1, 2, figsize=(12.6, 4.8), sharey=True)
+    for ax, kind in zip(axes, ("best", "last")):
+        base_mean = None
+        for i, key in enumerate(order):
+            vals = groups.get(key, {}).get(kind)
+            if not vals:
+                continue
+            xs = [i + (j - 1) * 0.13 for j in range(3)]
+            ax.scatter(xs, vals, s=90, zorder=3, color=colors[key])
+            for j, v in enumerate(vals):
+                ax.annotate("s%d" % j, (xs[j], v), textcoords="offset points",
+                            xytext=(0, -16), ha="center", fontsize=8, color="#555555")
+            mean = sum(vals) / 3
+            if key == "E120":
+                base_mean = mean
+                ax.axhline(mean, color=colors[key], ls="--", lw=1.2, alpha=0.7, zorder=1)
+            ax.hlines(mean, i + 0.30, i + 0.44, colors="black", lw=2.4, zorder=4)
+            ax.annotate("%.6f" % mean, (i + 0.46, mean), va="center", ha="left",
+                        fontsize=9.5, fontweight="bold")
+        ax.set_xlim(-0.55, len(order) - 0.22)
+        ax.set_xticks(range(len(order)))
+        ax.set_xticklabels(labels, fontsize=9)
+        ax.margins(y=0.20)
+        ax.set_title("%s（每组 3 seed）" % ("best.pt" if kind == "best" else "last.pt"))
+    axes[0].set_ylabel("NME（越小越好）")
+    fig.suptitle("S8 消融归因：去掉生成深度明显更差（+12.6%），关掉调制落在噪声带内（−5.6%）",
+                 fontsize=13, fontweight="bold")
+    fig.tight_layout(rect=(0, 0, 1, 0.94))
+    fig.savefig(OUT / "s8-ablation.png", dpi=130)
+    plt.close(fig)
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     setup_font()
@@ -723,6 +793,8 @@ def main():
     print("  出图 s7-vs-e120.png")
     fig_s8()
     print("  出图 s8-vs-e120.png")
+    fig_s8_ablation()
+    print("  出图 s8-ablation.png")
     for p in sorted(OUT.glob("*.png")):
         print("  %-24s %8d 字节" % (p.name, p.stat().st_size))
 

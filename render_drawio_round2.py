@@ -106,9 +106,13 @@ def table_html(headers, rows, fs=10):
 class Page:
     """一页 = 一个阶段。块从上往下堆，高度按字数估，块之间留 GAP_Y。"""
 
-    def __init__(self, pid, name):
+    def __init__(self, pid, name, w_full=W_FULL, gap_y=GAP_Y):
         self.pid = pid
         self.name = name
+        # 页面内宽与纵向块间距做成可调：老页面用默认值（布局逐位不变），
+        # 第 5 轮新加的页按 drawio 布局标准放宽（块更宽、间距更大）。
+        self.w_full = w_full
+        self.gap_y = gap_y
         self.cells = []
         self.y = MARGIN
         self.right = 0
@@ -125,16 +129,17 @@ class Page:
         return cid
 
     def title(self, text, sub=None):
-        self.add(MARGIN, self.y, W_FULL, 32, "<b>" + text + "</b>",
+        self.add(MARGIN, self.y, self.w_full, 32, "<b>" + text + "</b>",
                  "text;html=1;fontSize=17;align=left;verticalAlign=middle;")
         self.y += 34
         if sub:
-            self.add(MARGIN, self.y, W_FULL, 18, sub,
+            self.add(MARGIN, self.y, self.w_full, 18, sub,
                      "text;html=1;fontSize=10;fontColor=#666666;align=left;verticalAlign=middle;")
             self.y += 22
         self.y += 6
 
-    def block(self, heading, items, w=W_FULL, x=MARGIN, color="plain", fs=11):
+    def block(self, heading, items, w=None, x=MARGIN, color="plain", fs=11):
+        w = self.w_full if w is None else w
         inner = w - 26
         html = ["<b>" + heading + "</b><br><br>"] if heading else []
         h = 16 + (LINE_H + LINE_H if heading else 0)
@@ -158,7 +163,7 @@ class Page:
 
     def row(self, blocks, color="plain"):
         n = len(blocks)
-        bw = (W_FULL - GAP_X * (n - 1)) // n
+        bw = (self.w_full - GAP_X * (n - 1)) // n
         y0 = self.y
         tallest = 0
         x = MARGIN
@@ -167,10 +172,10 @@ class Page:
                            color=b.get("color", color), fs=b.get("fs", 11))
             tallest = max(tallest, h)
             x += bw + GAP_X
-        self.y = y0 + tallest + GAP_Y
+        self.y = y0 + tallest + self.gap_y
 
     def full(self, heading, items, color="plain", fs=11):
-        self.y += self.block(heading, items, color=color, fs=fs) + GAP_Y
+        self.y += self.block(heading, items, color=color, fs=fs) + self.gap_y
 
     def arrow(self, x1, y1, x2, y2):
         """两个框之间的一根箭头。用 edge 画，不用字符画。"""
@@ -1293,6 +1298,91 @@ def page_s8_result():
     return p
 
 
+def page_s8_ablation():
+    """S8 消融归因页：关掉调制（id）/ 去掉生成深度（nogen）各 3 seed 的对照。
+
+    这一页回答「S8 的 11% 到底是谁挣的」——结论是生成深度这一路，
+    不是坐标注意力；id 组顺带把噪声地板量出来了（5.62%、跨度 41.00%）。
+    版式按 2026-12 定稿标准：页面加宽到 1260、纵向间距 28。
+    """
+    p = Page("m2p06", "02-S8消融归因-去掉生成深度反而更差", w_full=1260, gap_y=28)
+    p.title("02 S8 消融归因：收益主要来自生成深度这一路，不是坐标注意力",
+            "对应文档 docs/02-模型缝合篇 三.13｜两组消融各 3 seed × 120 轮，89 张换人测试集，全部 89/89 命中")
+    p.full("一句话结论", [
+        ("l", "关掉调制（<b>id</b>，数学上等价于 E120）：best 均值 0.027925，只低 <b>5.62%</b>，"
+              "但组内跨度 <b>41.00%</b> —— 这就是重训噪声地板。"),
+        ("l", "去掉生成深度（<b>nogen</b>，调制照常）：best 均值 0.033315，"
+              "比 E120 <b>还差 12.60%</b>，逐图 57:210 —— 深度先验才是主要来源。"),
+    ], "green")
+    p.image(FIG_DIR / "s8-ablation.png",
+            "四组各 3 个种子；蓝虚线是 E120 的均值 0.029586（best）/ 0.028881（last）", w=1260)
+    p.full("两组消融各改了什么", [
+        ("t", ["组", "改了什么", "跑之前的期望", "实测（best 均值 / 相对 E120）"],
+         [["S8-full", "原版：调制 + 真实深度 + 生成深度 + 洞掩码", "—", "!0.026263 / −11.23%（3/3 更低）"],
+          ["S8-id", "forward 直接 out × 1.0，注意力参数一个不用", "等价 E120，掉回 0.029586", "0.027925 / −5.62%（2/3 更低）"],
+          ["S8-nogen", "调制照常，只把先验第 2 路（生成深度）置零", "增益消失，掉回 0.029586", "?0.033315 / +12.60%（1/3 更低）"]]),
+        ("l", "三组同结构、同初始化、同超参（120 轮跑满、batch 4 / imgsz 640 / hsv 0 / fliplr 0 / mosaic 0）。"),
+    ], "plain")
+    p.full("四组总表（3 seed）", [
+        ("t", ["组", "best 逐 seed", "best 均值", "best std", "last 均值", "last std", "相对 E120（best）"],
+         [["E120（4 通道基线）", "0.029975 / 0.029556 / 0.029228", "!0.029586", "!0.000374",
+           "!0.028881", "!0.001679", "—"],
+          ["S8-full", "0.028278 / 0.022674 / 0.027836", "0.026263", "0.003116", "0.027484", "0.001469", "!−11.23%（3/3）"],
+          ["S8-id", "0.032743 / 0.027810 / 0.023222", "0.027925", "0.004762", "0.027882", "0.005720", "−5.62%（2/3）"],
+          ["S8-nogen", "0.034310 / 0.029467 / 0.036170", "?0.033315", "0.003460", "0.030042", "0.002045", "?+12.60%（1/3）"]]),
+    ], "plain")
+    p.row([
+        {"title": "逐图胜率（3 seed 共 267 张）", "items": [
+            ("t", ["比较", "best", "last"],
+             [["S8-full vs E120", "!210 : 57", "!175 : 92"],
+              ["S8-id vs E120", "167 : 100", "140 : 127"],
+              ["S8-nogen vs E120", "?57 : 210", "?91 : 176"],
+              ["S8-full vs S8-id", "161 : 106", "144 : 123"],
+              ["S8-full vs S8-nogen", "!257 : 10", "!203 : 64"]]),
+        ], "color": "plain", "fs": 10},
+        {"title": "K3（历史最难点）三组串起来", "items": [
+            ("t", ["组", "K3 best", "K3 last"],
+             [["E120", "51.47", "47.89"],
+              ["S8-full", "!40.15（−22.0%）", "47.91"],
+              ["S8-id", "45.84（−10.9%）", "50.43"],
+              ["S8-nogen", "?63.44（+23.3%）", "56.34"]]),
+            ("l", "切掉生成深度时，K3 比什么都不加还差。"),
+        ], "color": "plain", "fs": 10},
+    ])
+    p.full("注意力图体检：有空间结构，没有幅度（89 张 × 3 seed best.pt）", [
+        ("t", ["seed / 层", "a_h 均值", "a_h 空间 std", "a_w 空间 std", "scale 均值", "scale 空间 std", "scale 范围"],
+         [["s0 层16", "0.493659", "0.083335", "0.066347", "0.987366", "0.002745", "0.9738 ~ 1.0168"],
+          ["s0 层19", "0.499575", "0.099106", "0.076881", "0.987349", "0.003325", "0.9723 ~ 1.0174"],
+          ["s1 层16", "0.503775", "0.088877", "0.075671", "0.987424", "0.003015", "0.9725 ~ 1.0149"],
+          ["s1 层19", "0.500924", "0.086473", "0.076210", "0.987378", "0.003037", "0.9733 ~ 1.0169"],
+          ["s2 层16", "0.505727", "0.082186", "0.065361", "0.987776", "0.002770", "0.9738 ~ 1.0129"],
+          ["s2 层19", "0.502774", "0.089287", "0.072924", "0.987512", "0.003080", "0.9723 ~ 1.0165"]]),
+        ("l", "a_h / a_w 的空间 std 有 0.065~0.099、逐像素铺满 0.05~0.98：不是常数 0.5。"),
+        ("l", "但乘出来的 scale 只在 0.9723~1.0174（±2.7%）：图有结构，倍率是常数级的。"),
+    ], "plain")
+    p.row([
+        {"title": "能说的", "items": [
+            ("l", "生成深度先验是 S8 收益的主要来源：切掉它比 E120 差 12.60%，逐图 257:10。"),
+            ("l", "id 组量出噪声地板：等价 E120 却低 5.62%，组内跨度 41.00%。"),
+            ("l", "注意力确实算出非均匀图（空间 std 0.065~0.099），不是退化成常数。"),
+            ("l", "--mode 开关没污染原逻辑：full 的前向/反向与 fa2cde1 逐位相同，重评 0.028278 一致。"),
+        ], "color": "green", "fs": 10},
+        {"title": "不能说的", "items": [
+            ("l", "不能说「坐标注意力有效」：full 比 id 只低 5.95%，小于 id 自身 41.00% 跨度，逐 seed 2 胜 1 负。"),
+            ("l", "不能说「S8 的 −11.23% 是模块收益」：其中约 5.62% 已被 id 量成噪声。"),
+            ("l", "不能说「生成深度能替代真实深度」：nogen 证的是「有它更好」。"),
+            ("l", "不能说「nogen 更差 = 学会用深度了」：少了信息与恒零通道带偏，这一轮没拆开。"),
+        ], "color": "red", "fs": 10},
+    ])
+    p.full("边界", [
+        ("l", "只 26 一代、只 3 seed、只在 hand_r2；不外推到腹部 / 手心。"),
+        ("l", "id 组在 mode_selfcheck 加入之前启动，日志里没有自检行；它的正确性由 test_s8_modes.py 的第 ② 组断言覆盖。"),
+        ("l", "任务 1 只测了 best.pt（3 个）与层 16/19；last.pt 与第 0 层没测。"),
+        ("l", "「生成深度有用」只在 5 通道 DH-CA 结构上验证过，不能反推数据方向（三.1~三.3 测的是另一件事）。"),
+    ], "grey")
+    return p
+
+
 def page_model():
     p = Page("r2p08", "02-第一轮撞的墙与候选清单")
     p.title("02 起点 · 第一轮在结构上撞过的墙，决定了这次只敢动第 0 层",
@@ -1350,7 +1440,8 @@ def build_all(out_dir):
                   page_e120_last(), page_e120_c5(), page_k3(), page_rgbhsv(), page_datasets2(),
                   page_split(), page_discipline(), page_cross(), page_candidates()]
     dir2_pages = [page_model_overview(), page_surgery_site(),
-                  page_s5_s6(), page_s7_probe(), page_s7_result(), page_s8_result(), page_model()]
+                  page_s5_s6(), page_s7_probe(), page_s7_result(), page_s8_result(),
+                  page_s8_ablation(), page_model()]
 
     result = []
     for name, pages in (("01-数据集.drawio", dir1_pages), ("02-模型缝合.drawio", dir2_pages)):

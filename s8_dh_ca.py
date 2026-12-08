@@ -51,6 +51,12 @@ SIBLING = REPO.parent
 # 两套数据集的 images 根目录（stem 一一对应，89 帧 test 已核全部同名）
 FUSE_IMAGES = SIBLING / "Resource" / "hand_back" / "datasets" / "hand_r2_fuse" / "rgbd" / "images"
 
+# 三种运行模式（第 5 轮消融开关）：
+#   full  —— 原逻辑，逐位不变（第 4 轮的 S8 就是这么跑的）
+#   id    —— 消融 A：结构与初始化全同，只把调制关掉（scale ≡ 1.0）
+#   nogen —— 消融 B：调制正常，只把先验里的生成深度那一路置零
+VALID_MODES = ("full", "id", "nogen")
+
 from ultralytics import YOLO  # noqa: E402,F401
 from ultralytics.data.loaders import LoadPilAndNumpy  # noqa: E402
 from ultralytics.models.yolo.pose.train import PoseTrainer  # noqa: E402
@@ -121,9 +127,10 @@ class CleanStemCacheWrapper(nn.Module):
     这是 S8 相对 S7 最关键的一处改动：入口零污染。
     """
 
-    def __init__(self, base_conv):
+    def __init__(self, base_conv, mode="full"):
         super().__init__()
         self.base = base_conv
+        self.s8_mode = mode
         # 供层 16/19 读取；普通属性，不进 state_dict、不重复计参数
         self._depth_prior = None
 
@@ -136,6 +143,12 @@ class CleanStemCacheWrapper(nn.Module):
         rgb_real = x[:, :4]          # B,G,R,real_d —— 与 E120 完全一致
         real_d = x[:, 3:4]
         fused_d = x[:, 4:5]
+        # 第 4 轮训练出来的 checkpoint 用 pickle 还原，不会走 __init__，
+        # 因此这里必须 getattr 兜底：老权重没有 s8_mode 属性 = full。
+        if getattr(self, "s8_mode", "full") == "nogen":
+            # 消融 B：结构与调制全部保留，只是让先验里的生成深度那一路全零 ——
+            # 网络从此看不到 hand_r2_fuse，只剩真实深度与洞掩码。
+            fused_d = torch.zeros_like(fused_d)
         hole_mask = (real_d == 0).float()
         # 三通道先验只挂在属性上，Stem 一个像素都不碰它
         self._depth_prior = torch.cat([real_d, fused_d, hole_mask], dim=1)
@@ -154,11 +167,12 @@ class DepthHoleCoordAttnWrapper(nn.Module):
     mid = max(16, feat_ch // reduction)，reduction 默认 8。
     """
 
-    def __init__(self, base, stem_module, feat_ch, reduction=8):
+    def __init__(self, base, stem_module, feat_ch, reduction=8, mode="full"):
         super().__init__()
         self.base = base
         self._stem_box = [stem_module]        # 普通 list：deepcopy 后仍指向同一个 stem
         self.feat_ch = feat_ch
+        self.s8_mode = mode
         mid = max(16, feat_ch // reduction)
         self.mid = mid
 
@@ -180,12 +194,8 @@ class DepthHoleCoordAttnWrapper(nn.Module):
         # 第一个 epoch 共享层完全学不到东西（S8 自检踩过）。
         # 默认初始化下 a_h·a_w≈0.25，scale≈0.9875，起点同样温和且梯度通畅。
 
-    def forward(self, x):
-        out = self.base(x)
-        prior = self._stem_box[0]._depth_prior
-        if prior is None:
-            # 极端情况（单独调用本层、没走完整前向）：退化成恒等，不炸
-            return out
+    def _attention(self, out, prior):
+        """算出 a_h / a_w / scale 三个张量。forward 与只读体检脚本共用这一份实现。"""
         # 零参数对齐：把 3 通道先验池化到当前特征图尺寸
         prior_ds = F.adaptive_avg_pool2d(prior, output_size=out.shape[2:])
 
@@ -206,6 +216,20 @@ class DepthHoleCoordAttnWrapper(nn.Module):
         a_w = torch.sigmoid(self.conv_w(y_w.transpose(2, 3)))  # (B,C,1,W)
 
         scale = 1.0 + 0.25 * torch.tanh(self.alpha) * (a_h * a_w - 0.5) * 2.0
+        return a_h, a_w, scale
+
+    def forward(self, x):
+        out = self.base(x)
+        # 老 checkpoint（第 4 轮）没有 s8_mode 属性 → 按 full 处理，逐位不变
+        if getattr(self, "s8_mode", "full") == "id":
+            # 消融 A：结构、初始化、数据全部与 full 逐位相同，只把调制关掉
+            # （scale ≡ 1.0；注意力的那几个卷积因此拿不到梯度，权重停在初值）
+            return out * 1.0
+        prior = self._stem_box[0]._depth_prior
+        if prior is None:
+            # 极端情况（单独调用本层、没走完整前向）：退化成恒等，不炸
+            return out
+        _, _, scale = self._attention(out, prior)
         return out * scale
 
 
@@ -217,13 +241,25 @@ def _out_channels(layer):
     return conv2d.weight.shape[0]
 
 
-def apply_s8(model, reduction=8):
+def _in_channels(layer):
+    """取一层的输入通道：优先 cv1，退化时取该层第一个 Conv2d。"""
+    if hasattr(layer, "cv1") and hasattr(layer.cv1, "conv"):
+        return layer.cv1.conv.weight.shape[1]
+    for module in layer.modules():
+        if isinstance(module, nn.Conv2d):
+            return module.weight.shape[1]
+    raise AttributeError(f"取不到 {type(layer).__name__} 的输入通道")
+
+
+def apply_s8(model, reduction=8, mode="full"):
     """在已加载预训练权重的模型上挂 S8，返回说明。model 是 DetectionModel。"""
+    if mode not in VALID_MODES:
+        raise ValueError(f"未知模式 {mode!r}，只能是 {VALID_MODES}")
     layers = model.model
     before = sum(p.numel() for p in model.parameters())
 
     original0 = layers[0]
-    stem = CleanStemCacheWrapper(original0)
+    stem = CleanStemCacheWrapper(original0, mode=mode)
     for attr in ("i", "f", "type", "np"):
         if hasattr(original0, attr):
             setattr(stem, attr, getattr(original0, attr))
@@ -235,7 +271,7 @@ def apply_s8(model, reduction=8):
     for idx in (16, 19):
         base = layers[idx]
         feat_ch = _out_channels(base)
-        wrapped = DepthHoleCoordAttnWrapper(base, stem, feat_ch, reduction=reduction)
+        wrapped = DepthHoleCoordAttnWrapper(base, stem, feat_ch, reduction=reduction, mode=mode)
         for attr in ("i", "f", "type", "np"):
             if hasattr(base, attr):
                 setattr(wrapped, attr, getattr(base, attr))
@@ -245,6 +281,7 @@ def apply_s8(model, reduction=8):
     after = sum(p.numel() for p in model.parameters())
     return {
         "surgery": "s8_dh_ca",
+        "mode": mode,
         "added_params": after - before,
         "total_params": after,
         "before_params": before,
@@ -253,18 +290,71 @@ def apply_s8(model, reduction=8):
     }
 
 
-def make_trainer(reduction=8):
-    """绑定到 S8 的 PoseTrainer：get_model 挂结构，build_dataset 注 5 通道加载。"""
+def mode_selfcheck(model, mode="full", verbose=True):
+    """开跑前的 1 秒自检：用假图直接验消融开关有没有生效，不通过就抛异常。
+
+    三种模式各验一条最关键的断言（都在 CPU 上、只用两层，耗时约 1 秒）：
+        full  —— 先验第 2 路必须等于输入的第 5 路（生成深度真的进来了）
+        nogen —— 先验第 2 路必须恒 0，且第 1/3 路正常非零
+        id    —— 层 16 的前向输出必须与它 base 的输出逐位相同（调制真的关掉了）
+    """
+    impl = model if hasattr(model, "model") else model
+    layer0 = impl.model[0]
+    layer16 = impl.model[16]
+
+    fake = torch.zeros(1, 5, 64, 64)
+    fake[:, 3] = 120.0          # 真实深度：非零
+    fake[0, 3, :8, :8] = 0.0    # 埋 64 个洞像素
+    fake[:, 4] = 200.0          # 生成深度：与真实值明显不同
+    with torch.no_grad():
+        layer0(fake)
+    prior = layer0._depth_prior
+    assert prior is not None and prior.shape[1] == 3, f"先验形状异常: {prior.shape}"
+
+    if mode == "nogen":
+        max_fused = float(prior[:, 1].abs().max())
+        sum_real = float(prior[:, 0].abs().sum())
+        sum_hole = float(prior[:, 2].sum())
+        assert max_fused == 0.0, f"nogen 自检失败：生成深度没有置零（max={max_fused}）"
+        assert sum_real > 0.0, "nogen 自检失败：真实深度全 0"
+        assert 0.0 < sum_hole < prior.shape[0] * 64 * 64, f"nogen 自检失败：洞掩码异常 sum={sum_hole}"
+        detail = f"生成深度 max={max_fused:.1e} 真实深度 sum={sum_real:.0f} 洞掩码 sum={sum_hole:.0f}"
+    elif mode == "id":
+        # id 模式要拿真实形状探一下：层 16 的输入通道数 ≠ 它的输出通道数
+        in_ch = _in_channels(layer16)
+        probe = torch.randn(1, in_ch, 16, 16)
+        with torch.no_grad():
+            modulated = layer16(probe)
+            plain = layer16.base(probe)
+        assert torch.equal(modulated, plain), \
+            f"id 自检失败：调制没关掉 max|Δ|={float((modulated - plain).abs().max()):.3e}"
+        detail = f"层16 输入 {in_ch} 通道探针：输出 == base 输出（逐位），max|Δ|=0.0e+00"
+    else:
+        assert torch.equal(prior[:, 1], fake[:, 4]), "full 自检失败：先验第 2 路不是输入第 5 路"
+        detail = "生成深度 == 输入第 5 路（逐位）"
+
+    if verbose:
+        print(f"[s8] 模式自检通过（mode={mode}）：{detail}", flush=True)
+    return True
+
+
+def make_trainer(reduction=8, mode="full"):
+    """绑定到 S8 的 PoseTrainer：get_model 挂结构，build_dataset 注 5 通道加载。
+
+    mode: full（原逻辑）/ id（关掉调制）/ nogen（先验里生成深度置零）。
+    """
 
     class S8PoseTrainer(PoseTrainer):
         def get_model(self, cfg=None, weights=None, verbose=True):
             model = super().get_model(cfg=cfg, weights=weights, verbose=verbose)
-            info = apply_s8(model, reduction=reduction)
+            info = apply_s8(model, reduction=reduction, mode=mode)
             detail = ", ".join(f"层{a['layer']} feat_ch={a['feat_ch']} mid={a['mid']}"
                                for a in info["attached"])
-            print(f"[s8] DH-CA 挂载完成：新增参数 {info['added_params']:,}，"
+            print(f"[s8] DH-CA 挂载完成（mode={info['mode']}）：新增参数 {info['added_params']:,}，"
                   f"总参数 {info['total_params']:,}（基准 {info['before_params']:,}）；{detail}",
                   flush=True)
+            # 开跑前的 1 秒自检：拿假图跑一次，确认这个模式真的生效了
+            mode_selfcheck(model, mode)
             return model
 
         def build_dataset(self, img_path, mode="train", batch=None):

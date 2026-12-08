@@ -36,13 +36,16 @@ def parse_args():
     p.add_argument("--device", default="0")
     p.add_argument("--project", default="runs/train_r2")
     p.add_argument("--reduction", type=int, default=8)
+    # 第 5 轮消融开关：默认 full，行为与第 4 轮逐位一致
+    p.add_argument("--mode", default="full", choices=["full", "id", "nogen"],
+                   help="full=原逻辑 / id=关掉调制(scale≡1) / nogen=先验里生成深度置零")
     return p.parse_args()
 
 
 def main():
     args = parse_args()
     print("=" * 62)
-    print(f"S8 DH-CA  实验名 {args.name}  种子 {args.seed}  卡 {args.device}")
+    print(f"S8 DH-CA  实验名 {args.name}  种子 {args.seed}  卡 {args.device}  模式 {args.mode}")
     print(f"数据   {args.data}")
     print(f"起点   {args.weights}")
     print("=" * 62)
@@ -56,9 +59,9 @@ def main():
 
     # 5 通道在线 Dataset + 结构手术，全部集中在 s8_dh_ca.py
     import s8_dh_ca
-    trainer = s8_dh_ca.make_trainer(reduction=args.reduction)
+    trainer = s8_dh_ca.make_trainer(reduction=args.reduction, mode=args.mode)
     print(f"结构手术: s8_dh_ca（CleanStemCacheWrapper + DepthHoleCoordAttnWrapper×2, "
-          f"reduction={args.reduction}）")
+          f"reduction={args.reduction}, mode={args.mode}）")
 
     use_device = "cpu" if args.device == "cpu" else str(args.device)
     model.train(

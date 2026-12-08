@@ -36,6 +36,11 @@ NME_COLUMNS = (
     "paired_l1_half_nme",        # 配对帧上的 ×0.5
     "vs_l1_ref_nme", "vs_l1_case_nme",
     "vs_original_ref_nme", "vs_original_case_nme",
+    # 第 5 轮加的：S8 注意力图体检表（runs/r2_eval/s8_map_stats.csv）
+    # 这些不是 NME，但同样是「文档里的数必须能在 CSV 里查到」的那类数
+    "ah_mean", "ah_std", "ah_min", "ah_max",
+    "aw_mean", "aw_std", "aw_min", "aw_max",
+    "scale_mean", "scale_std", "scale_min", "scale_max",
 )
 SKIP_LINE_HINTS = ("python", ".venv", "clip(", "http", "runs/", "train_weight/",
                    "相关系数", "秩相关", "Spearman", "Pearson", "R²")
@@ -157,6 +162,15 @@ DERIVED = {
     0.971978: "S8 s0 最佳 fitness（0.1*mAP50(B)+0.9*mAP50-95(B)，第 113 轮，results.csv 现算）",
     0.941279: "S8 s1 最佳 fitness（第 77 轮）",
     0.976874: "S8 s2 最佳 fitness（第 114 轮）",
+    # 第 5 轮 S8 消融：均值/标准差是 3 个 seed 现算的，CSV 里只有逐 seed 值
+    0.027925: "S8-id best 3 seed 均值（s8_ablation.csv 现算）",
+    0.027882: "S8-id last 3 seed 均值",
+    0.033315: "S8-nogen best 3 seed 均值",
+    0.030042: "S8-nogen last 3 seed 均值",
+    0.004762: "S8-id best 3 seed 样本标准差（n−1）",
+    0.005720: "S8-id last 3 seed 样本标准差",
+    0.003460: "S8-nogen best 3 seed 样本标准差",
+    0.002045: "S8-nogen last 3 seed 样本标准差",
 }
 
 
