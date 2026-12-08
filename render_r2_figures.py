@@ -577,6 +577,66 @@ def fig_cross():
     plt.close(fig)
 
 
+def read_s7_csv():
+    """读 4 组 S7/E120/D0 的 summary.csv，返回 {组名: [3 个 seed 的成绩]}。"""
+    picks = [
+        ("D0", [REPO / "runs" / "r2_eval" / ("base_26_s%d" % i) / "summary.csv" for i in range(3)]),
+        ("E120", [REPO / "runs" / "r2_eval" / ("e120_26_s%d" % i) / "summary.csv" for i in range(3)]),
+        ("S7best", [REPO / "runs" / "r2_eval" / ("s7_s%d_best" % i) / "summary.csv" for i in range(3)]),
+        ("S7last", [REPO / "runs" / "r2_eval" / ("s7_s%d_last" % i) / "summary.csv" for i in range(3)]),
+    ]
+    out = {}
+    for name, paths in picks:
+        vals = []
+        for p in paths:
+            if not p.is_file():
+                vals = []
+                break
+            with open(p, encoding="utf-8-sig") as f:
+                vals.append(float(next(csv.DictReader(f))["nme"]))
+        if len(vals) == 3:
+            out[name] = vals
+    return out
+
+
+def fig_s7():
+    """S7（洞掩码感知双深度融合）对 E120 的公平对照。
+
+    横轴四组：D0 基准（早停 20）、E120（跑满 120）、S7 best、S7 last。
+    E120 是 S7 唯一公平的尺子 —— 两者都是跑满 120 轮。
+    """
+    groups = read_s7_csv()
+    if len(groups) < 4:
+        print("  跳过 s7-vs-e120.png：四组 summary.csv 还没齐")
+        return
+    order = ["D0", "E120", "S7best", "S7last"]
+    labels = ["D0 基准\n早停 20", "E120\n跑满 120", "S7 best", "S7 last"]
+    colors = ["#999999", "#2d6a9f", "#8b5a2b", "#c9a227"]
+    fig, ax = plt.subplots(figsize=(8.6, 4.6))
+    for i, key in enumerate(order):
+        vals = groups[key]
+        xs = [i + (j - 1) * 0.13 for j in range(3)]
+        ax.scatter(xs, vals, s=95, zorder=3, color=colors[i])
+        for j, v in enumerate(vals):
+            ax.annotate("s%d" % j, (i + (j - 1) * 0.13, v), textcoords="offset points",
+                        xytext=(0, -16), ha="center", fontsize=8, color="#555555")
+        mean = sum(vals) / 3
+        ax.hlines(mean, i + 0.30, i + 0.44, colors="black", lw=2.4, zorder=4)
+        ax.annotate("%.6f" % mean, (i + 0.46, mean), va="center", ha="left",
+                    fontsize=10, fontweight="bold")
+    ax.axhline(groups["E120"][0] * 0 + sum(groups["E120"]) / 3, color="#2d6a9f",
+               ls="--", lw=1.2, alpha=0.7, zorder=1)
+    ax.set_xlim(-0.55, len(order) - 0.30)
+    ax.set_xticks(range(len(order)))
+    ax.set_xticklabels(labels)
+    ax.margins(y=0.18)
+    ax.set_ylabel("NME（越小越好）")
+    ax.set_title("S7 对 E120：2 个种子低 9~10%，第 3 个高 23%，均值反而差 1.17%")
+    fig.tight_layout()
+    fig.savefig(OUT / "s7-vs-e120.png", dpi=130)
+    plt.close(fig)
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     setup_font()
@@ -600,6 +660,8 @@ def main():
     print("  出图 cross-eval.png")
     fig_surgery()
     print("  出图 surgery.png")
+    fig_s7()
+    print("  出图 s7-vs-e120.png")
     for p in sorted(OUT.glob("*.png")):
         print("  %-24s %8d 字节" % (p.name, p.stat().st_size))
 

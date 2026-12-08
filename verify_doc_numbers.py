@@ -134,6 +134,12 @@ DERIVED = {
     51.473: "E120 三 seed K3 平均像素误差（keypoint_summary.csv）",
     5.149: "K3 周围 15×15 局部洞率%（keypoint_summary.csv）",
     58.605: "E120_RGBHSV 三 seed K3 平均像素误差",
+    0.029933: "S7 best 三 seed 均值 (0.027287+0.026476+0.036034)/3",
+    0.029618: "S7 last 三 seed 均值 (0.026860+0.027106+0.034889)/3",
+    0.005300: "S7 best 三 seed 样本标准差",
+    0.004566: "S7 last 三 seed 样本标准差",
+    0.1001: "s7 s1 的 gamma19 均值，见 runs/r2_eval/s7_gate.csv",
+    0.2345: "s7 s2 best 的 mean_g_hole，见 runs/r2_eval/s7_gate.csv",
 }
 
 
