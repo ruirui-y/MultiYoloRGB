@@ -74,17 +74,20 @@ E120 = 统一训练预算的对照；HSV = 颜色增强对照；K3 = 误差诊�
 | [数据集图册](drawio/01-数据集.drawio) | 18 页：总览 → 基准与流程 → 数据 → 纪律 → 候选清单（E120/C5/K3/HSV 已按逻辑重排，不夹在旧页中间） |
 | [模型图册](drawio/02-模型缝合.drawio) | 11 页：总览 → 历史墙与清单 → 手术插入点 → S5/S6 → S7 → **S8 结构原理图** → S8 成绩 → S8 消融归因 → 第 6 轮定音 → 第 7 轮论文素材（定性图 + 注意力热力图 + FPS） |
 | [seed 与起点权重](drawio/03-讲明白-seed与起点权重.drawio) | 概念解释，不用作最新实验状态入口 |
+| [**毕设全流程总览**](drawio/00-毕设全流程总览.drawio) | **6 页，给人看的主线图册（答辩入口）**：全景地图 → 数据与基准 → 为什么不能直接补洞 → S8 结构 → 战绩与消融铁证 → 效果与速度；每页顶部有固定 6 步导航条，节点之间用 drawio 原生箭头讲因果，不是文字墙 |
 
 2026-12-09 修订：本轮把两本图册重新按逻辑顺序排过，并补了三页——S8 结构原理图、第 6 轮定音、第 7 轮论文素材；
 页序与 md 编号一一对应，页内不再出现"跑着 / 排队中"这类会过期的状态字样。图册由脚本生成，一条命令重出全部页：
 
 ```bash
-.venv\Scripts\python.exe render_drawio_round2.py     # 出图
+.venv\Scripts\python.exe render_drawio_overview.py  # 出 00 总览图册（6 页，给人看的主线）
+.venv\Scripts\python.exe render_drawio_round2.py     # 出 01/02 两本审计图册
 .venv\Scripts\python.exe validate_drawio.py          # 校验页 ID / 重叠 / 越界
 ```
 
-**维护方式：** drawio 不手写、不靠 MCP 画布（画布会被别的项目覆盖）；改内容就改 `render_drawio_round2.py` 里对应的
-`page_*()`，再跑上面两条命令。文字卡片只放结论，细节一律回链 Markdown。
+**维护方式：** drawio 不手写、不靠 MCP 画布（画布会被别的项目覆盖）；总览册改 `render_drawio_overview.py`、
+审计两本改 `render_drawio_round2.py` 里对应的 `page_*()`，再跑上面三条命令。
+数字一律由脚本现读 `runs/r2_eval/*.csv`，不许手抄；文字卡片只放结论，细节一律回链 Markdown。
 
 ## 6. 分工与并发边界
 

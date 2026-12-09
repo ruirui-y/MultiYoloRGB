@@ -1,11 +1,12 @@
-"""校验两个 drawio：XML 合法 / 三层结构 / 页 ID 唯一 / 页内 cell id 唯一 / parent 不悬空 / 无矩形重叠。"""
+"""校验 docs/drawio 下的全部 drawio：XML 合法 / 三层结构 / 页 ID 唯一 / 页内 cell id 唯一 / parent 不悬空 / 无矩形重叠。"""
 import sys, xml.etree.ElementTree as ET
 from pathlib import Path
 sys.stdout.reconfigure(encoding="utf-8")
 D = Path(__file__).resolve().parent / "docs" / "drawio"
 
-for name in ("01-数据集.drawio", "02-模型缝合.drawio", "03-讲明白-seed与起点权重.drawio"):
-    p = D / name
+# 按文件名排序自动纳入新图册，不再手维护清单（第 8 轮加 00-毕设全流程总览 时踩过：
+# 以前是写死的三元组，新文件生成了也不会被校验，容易"以为过了"）
+for p in sorted(D.glob("*.drawio")):
     root = ET.parse(p).getroot()
     pages = root.findall("diagram")
     pids = [x.get("id") for x in pages]
@@ -42,5 +43,5 @@ for name in ("01-数据集.drawio", "02-模型缝合.drawio", "03-讲明白-seed
                 iy = min(a[3], b[3]) - max(a[1], b[1])
                 if ix > 2 and iy > 2:
                     overlap_total += 1
-    print(f"{name}: {len(pages)} 页, {p.stat().st_size} B, 页ID唯一={'是' if len(pids)==len(set(pids)) else '否'}, "
+    print(f"{p.name}: {len(pages)} 页, {p.stat().st_size} B, 页ID唯一={'是' if len(pids)==len(set(pids)) else '否'}, "
           f"重叠对={overlap_total}, 问题={problems if problems else '无'}")

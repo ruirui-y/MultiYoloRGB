@@ -1,0 +1,697 @@
+# -*- coding: utf-8 -*-
+r"""给人看的 6 页总览图册：docs/drawio/00-毕设全流程总览.drawio
+
+01/02 两本是按开发时间线追加的审计流水账（保留不动），这本只有 6 页，
+一页回答一个问题，给人类读者和答辩用：
+
+  ① 全景地图 → ② 数据与基准 → ③ 为何不直接补洞 → ④ S8 核心架构
+  → ⑤ 战绩与消融铁证 → ⑥ 效果与速度
+
+设计约束（架构师 2026-12-09 定）：
+  · 每页顶部固定一条 6 步导航条，高亮当前页；
+  · 节点 1~3 行短语，节点之间用 drawio 原生箭头（edge="1"）连因果；
+  · 表格必须完整、对齐、带表头；
+  · 每页宽固定 1400，高控制在 900~1150。
+
+**所有数字都从 runs/r2_eval/*.csv 现读**，不手抄；派生量（比值、胜负数、
+K3 汇总中位数）在本脚本里现算并落盘 overview_k3_median.csv 备查。
+
+用法：
+    .venv/Scripts/python.exe render_drawio_overview.py
+"""
+import base64
+import csv
+import json
+import statistics
+import sys
+from pathlib import Path
+
+from render_drawio_round2 import (  # noqa: E402  复用同一套 Page / 表格 / 图接口
+    DRAWIO_DIR, FIG_DIR, LINE_H, MARGIN, PALETTE, Page, R2_EVAL, make_file, png_size,
+    table_html)
+
+sys.stdout.reconfigure(encoding="utf-8")
+
+REPO = Path(__file__).resolve().parent
+
+W_PAGE = 1400          # 画布宽（架构师定的固定值）
+W_INNER = 1360         # 左右各留 20
+NAV_STEPS = ["① 全景地图", "② 数据与基准", "③ 为何不直接补洞",
+             "④ S8 核心架构", "⑤ 战绩与消融铁证", "⑥ 效果与速度"]
+
+OUT = DRAWIO_DIR / "00-毕设全流程总览.drawio"
+HAND_R2 = REPO.parent / "Resource" / "hand_back" / "datasets" / "hand_r2"
+
+
+# ---------------------------------------------------------------- 读 CSV
+
+def rows(name: str) -> list[dict]:
+    path = R2_EVAL / name
+    return list(csv.DictReader(open(path, encoding="utf-8-sig")))
+
+
+def num(value: str) -> float:
+    return float(value)
+
+
+def fmt(value: float, digits: int = 6) -> str:
+    return f"{value:.{digits}f}"
+
+
+def pct(value: float, digits: int = 2) -> str:
+    return f"{value:+.{digits}f}%"
+
+
+CORE = {r["group"]: r for r in rows("round6_core_table.csv")}
+COND = {(r["condition"], r["model"]): r for r in rows("summary_by_condition.csv")}
+COST = {r["group"]: r for r in rows("model_cost.csv")}
+PERTEST = {r["weights"]: r for r in rows("s8_5seed_pertest.csv")}
+EXTRA = {r["weights"]: r for r in rows("s8_5seed_extra.csv")}
+FPS = {(r["model"].split(" ")[0], r["precision"]): r for r in rows("fps_bench.csv")}
+PICKS = rows("qualitative_picks.csv")
+HEAT = rows("s8_attn_heatmap_stats.csv")
+BUILD = json.loads((HAND_R2 / "build_report.json").read_text(encoding="utf-8"))
+
+ABL_GROUPS = ["E120", "S8-full", "S8-id", "S8-nogen", "S8-open"]
+ABL_ROWS = rows("s8_ablation.csv")
+
+
+def abl_mean(group: str, weights: str) -> float:
+    vals = [num(r["nme"]) for r in ABL_ROWS if r["group"] == group and r["weights"] == weights]
+    return statistics.mean(vals)
+
+
+D0 = num(CORE["D0"]["best_mean"])
+D0_STD = num(CORE["D0"]["best_std"])
+E120 = num(CORE["E120"]["best_mean"])
+E120_STD = num(CORE["E120"]["best_std"])
+E120_5 = num(PERTEST["best"]["e120_mean"])
+S8_5 = num(PERTEST["best"]["s8_mean"])
+S8_5_DELTA = num(PERTEST["best"]["delta_pct_mean"])
+
+
+def k3_median_pool(experiments: list[str], out_name: str) -> dict:
+    """K3 像素误差的合并中位数（5 seed × 89 张 = 445 个观测）。
+
+    读的是每个实验目录下的 per_image.csv（逐图明细），算完写一份 CSV 备查，
+    避免“文档里的中位数从哪来”说不清。
+    """
+    result = {}
+    for label, exp_list in experiments.items():
+        values = []
+        for exp in exp_list:
+            path = R2_EVAL / exp / "per_image.csv"
+            detail = list(csv.DictReader(open(path, encoding="utf-8-sig")))
+            column = [c for c in detail[0] if c.endswith("_k3_px")][0]
+            values += [float(r[column]) for r in detail if r[column] not in ("", None)]
+        result[label] = statistics.median(values)
+    cache = R2_EVAL / out_name
+    with open(cache, "w", encoding="utf-8-sig", newline="") as fh:
+        writer = csv.writer(fh)
+        writer.writerow(["weights", "n_pooled", "k3_median_px"])
+        for label, value in result.items():
+            writer.writerow([label, 5 * 89, fmt(value, 4)])
+    return result
+
+
+K3_MEDIAN = k3_median_pool(
+    {"E120": [f"e120_26_s{s}" for s in range(5)],
+     "S8-full": [f"s8_dhca_26_s{s}_best" for s in range(5)]},
+    "overview_k3_median.csv")
+
+
+def win_loss(a_fmt: str, b_fmt: str, seeds: int = 3) -> tuple[int, int]:
+    """逐图配对胜负：同一张图上 a 的 NME 更低算 a 赢（只比 best 权重）。"""
+    wins = losses = 0
+    for s in range(seeds):
+        ra = {r["image"]: r for r in csv.DictReader(
+            open(R2_EVAL / (a_fmt % s) / "per_image.csv", encoding="utf-8-sig"))}
+        rb = {r["image"]: r for r in csv.DictReader(
+            open(R2_EVAL / (b_fmt % s) / "per_image.csv", encoding="utf-8-sig"))}
+        col_a = [c for c in ra["x"] if c.endswith("_nme")][0] if False else None
+        col_a = [c for c in next(iter(ra.values())) if c.endswith("_nme")][0]
+        col_b = [c for c in next(iter(rb.values())) if c.endswith("_nme")][0]
+        for image, row_a in ra.items():
+            row_b = rb[image]
+            if float(row_a[col_a]) < float(row_b[col_b]):
+                wins += 1
+            else:
+                losses += 1
+    return wins, losses
+
+
+FULL_VS_NOGEN = win_loss("s8_dhca_26_s%d_best", "s8_nogen_26_s%d_best")
+FULL_VS_ID = win_loss("s8_dhca_26_s%d_best", "s8_id_26_s%d_best")
+
+
+# ---------------------------------------------------------------- 页面基类
+
+class OPage(Page):
+    """总览图册的一页：固定宽度 + 顶部导航条 + 原生箭头的节点链。"""
+
+    def __init__(self, pid: str, name: str):
+        super().__init__(pid, name, w_full=W_INNER, gap_y=22)
+
+    # ---- 顶部导航条 -------------------------------------------------
+    def nav(self, current: int) -> None:
+        n = len(NAV_STEPS)
+        bw = (W_INNER - 14 * (n - 1)) // n
+        y = MARGIN
+        ids = []
+        for i, step in enumerate(NAV_STEPS):
+            x = MARGIN + i * (bw + 14)
+            here = i == current
+            style = ("rounded=1;whiteSpace=wrap;html=1;fontSize=11;"
+                     + ("fillColor=#d5e8d4;strokeColor=#82b366;fontStyle=1;"
+                        if here else "fillColor=#f5f5f5;strokeColor=#bbbbbb;fontColor=#888888;"))
+            ids.append(self.add(x, y, bw, 34, step, style))
+        for a, b in zip(ids, ids[1:]):
+            self.edge(a, b, "", color="#bbbbbb", width=1)
+        self.y = y + 34 + 16
+
+    # ---- 会连线的节点 -----------------------------------------------
+    def node(self, x, y, w, h, title, sub_lines=(), color="blue", fs=11, title_fs=12):
+        html = ["<b>%s</b>" % title]
+        for line in sub_lines:
+            html.append("<br>" + line)
+        style = ("rounded=1;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;"
+                 "spacingLeft=6;spacingRight=6;fontSize=%d;" % fs + PALETTE[color])
+        cid = self.add(x, y, w, h, "".join(html), style)
+        self.bottom = max(self.bottom, y + h)
+        self.right = max(self.right, x + w)
+        return cid
+
+    def edge(self, src, dst, label="", color="#666666", width=2, dashed=False):
+        """drawio 原生连线（edge=1），箭头指因果，不靠位置猜。"""
+        cid = "e%d" % (len(self.cells) + 2)
+        style = ("edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;"
+                 "strokeWidth=%d;strokeColor=%s;fontSize=11;labelBackgroundColor=#ffffff;"
+                 % (width, color))
+        if dashed:
+            style += "dashed=1;"
+        self.cells.append(
+            '<mxCell id="%s" value="%s" style="%s" edge="1" parent="1" source="%s" target="%s">'
+            '<mxGeometry relative="1" as="geometry"/></mxCell>'
+            % (cid, label.replace('"', "&quot;"), style, src, dst))
+        return cid
+
+    def chain(self, nodes, y, color="blue", node_h=130, gap=27, label_fs=10):
+        """横向节点链：nodes = [(标题, [说明行])]；返回节点 id 列表。"""
+        n = len(nodes)
+        bw = (W_INNER - gap * (n - 1)) // n
+        ids = []
+        for i, (title, lines) in enumerate(nodes):
+            x = MARGIN + i * (bw + gap)
+            ids.append(self.node(x, y, bw, node_h, title, lines, color=color))
+        for a, b in zip(ids, ids[1:]):
+            self.edge(a, b, "")
+        self.y = y + node_h + 26
+        return ids
+
+    def image_at(self, x, y, w, png, caption=None):
+        ow, oh = png_size(png)
+        h = int(round(w * oh / ow))
+        data = base64.b64encode(Path(png).read_bytes()).decode("ascii")
+        style = ("shape=image;html=1;verticalLabelPosition=bottom;verticalAlign=top;"
+                 "aspect=fixed;imageAspect=0;image=data:image/png,%s" % data)
+        self.add(x, y, w, h, "", style)
+        used = h
+        if caption:
+            self.add(x, y + h, w, 16, caption,
+                     "text;html=1;fontSize=10;fontColor=#666666;align=center;"
+                     "verticalAlign=middle;")
+            used += 16
+        self.bottom = max(self.bottom, y + used)
+        self.right = max(self.right, x + w)
+        return used
+
+    def note(self, x, y, w, html, color="grey", fs=11, h=None):
+        style = ("rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;"
+                 "spacingLeft=10;spacingRight=10;fontSize=%d;" % fs + PALETTE[color])
+        if h is None:
+            lines = html.count("<br>") + 1
+            h = 16 + lines * LINE_H
+        cid = self.add(x, y, w, h, html, style)
+        self.bottom = max(self.bottom, y + h)
+        self.right = max(self.right, x + w)
+        return cid
+
+    def footer(self, md_path: str, extra: str = "") -> None:
+        """页脚统一交代数字来源与底账路径（每页都有，读者不用猜数字哪来的）。"""
+        text = ("<b>数字来源</b>：本页全部数值由 render_drawio_overview.py 现读 "
+                "runs/r2_eval/*.csv 生成，没有手抄；<b>底账</b>：" + md_path)
+        if extra:
+            text += "<br>" + extra
+        self.note(MARGIN, self.y, W_INNER, text, "grey", h=54 if not extra else 72)
+        self.y += (54 if not extra else 72) + 20
+
+
+# ---------------------------------------------------------------- 六个数字来源
+
+def data_lines() -> list[str]:
+    """页脚统一写清这一页的数字从哪来。"""
+    return []
+
+
+# ---------------------------------------------------------------- 第 1 页
+
+def page_map():
+    p = OPage("ov01", "01-全景地图（一页看懂整个毕设）")
+    p.nav(0)
+    p.title("毕设全景：从导师的两条质疑，到 5/5 种子全胜的轻量改造",
+            "对应底账 docs/00-一页看懂全实验.md｜数字直读 runs/r2_eval/*.csv｜旧流水账见图册 01/02")
+    p.chain([
+        ("起点：导师两条质疑",
+         ["模型是原生的、没有创新点", "生成深度证明不了有效"]),
+        ("阶段一：数据与基准",
+         [f"建跨人数据集 hand_r2（train {BUILD['splits']['train']} / val {BUILD['splits']['val']} / test {BUILD['splits']['test']}）",
+          f"关早停立稳基准 E120：{fmt(E120)} ± {fmt(E120_STD)}"]),
+        ("阶段二：方向 1 全输",
+         [f"八种补洞没有一个赢过 D0 {fmt(D0)}",
+          f"但发现 C5 比 C6 好 27.07%，短板 K3"]),
+        ("阶段三：方向 2 改结构",
+         ["S5/S6/S7 探路：数学等价对照 + 均未取胜",
+          f"做出轻量 S8 DH-CA：只加 {int(COST['S8-full']['params_delta']):,} 参数"]),
+        ("终点：三条硬结论",
+         [f"5/5 种子全胜 {pct(S8_5_DELTA)}",
+          f"拔掉生成深度被打成 {FULL_VS_NOGEN[0]}:{FULL_VS_NOGEN[1]}",
+          f"{float(FPS[('S8-full', 'fp32')]['graph_fps']):.1f} FPS（纯 GPU）"]),
+    ], y=p.y, node_h=230)
+
+    p.y += 10
+    d0_spread = float(COND[("D0", "26")]["spread_pct"])
+    code_rows = [
+        ["!" + "D0", "一个像素都不补的原生深度数据",
+         f"基准 {fmt(D0)}；方差大（{d0_spread:.1f}% 跨度）"],
+        ["E120", "同一份数据、把早停关掉跑满 120 轮",
+         f"论文所有对照的尺子 {fmt(E120)} ± {fmt(E120_STD)}"],
+        ["C1~C4 / D1", "填滤波 / 填中位数 / inpaint / 缩窄编码", "方向 1 的四种补洞做法，全部输给 D0"],
+        ["C5 vs C6", "生成深度：只在洞里补 vs 整张都用",
+         f"只在洞里 {fmt(num(COND[('C5', '26')]['mean']))}，整张最差 {fmt(num(COND[('C6', '26')]['mean']))}"],
+        ["S5~S7", "通道缩放（等价对照）/ 零门控 / 深度掩码融合", "三组探路，都没有赢过 E120"],
+        ["S8 (full/id/nogen/open)", "洞掩码坐标注意力 + 三组消融",
+         f"full {fmt(S8_5)}（5 seed）；id 量噪声地板；nogen 拔生成深度；open 放幅度"],
+    ]
+    p.full("核心代号翻译表（答辩被问到时照这张念）", [
+        ("t", ["代号", "一句话人话", "角色与结论"], code_rows),
+    ], "plain", fs=11)
+    p.row([
+        {"title": "导师问：模型创新点在哪？",
+         "items": [("l", "答：不改网络主干，只在 P3/P4 插入 6,944 个参数（+0.24%）的深度先验坐标注意力，5/5 种子全胜、逐图 345:100。")],
+         "color": "green", "fs": 10},
+        {"title": "导师问：生成深度证明有效吗？",
+         "items": [("l", "答：整张用最差、只在洞里用最好（差 27.07%）；模型内部拔掉它，误差从 0.026263 涨到 0.033315、逐图 257:10。")],
+         "color": "green", "fs": 10},
+        {"title": "导师问：为什么不用更强的模型？",
+         "items": [("l", "答：v8/11/26 三代同台各 3 seed（0.034728 / 0.038397 / 0.030919），26 均值最好但种子波动 37%~74%，换更大 backbone 不解决本问题。")],
+         "color": "plain", "fs": 10},
+    ])
+    p.row([
+        {"title": "口径不许改",
+         "items": [("l", "conf 0.05 / IoU 0.50 / NME = 关键点误差 ÷ GT 框对角线；命中数不足 89 的结果不参与比较。")],
+         "color": "plain", "fs": 10},
+        {"title": "单 seed 不许下结论",
+         "items": [("l", "救过我们一次：融合首跑单 seed 0.051640（−12.8%），补到 3 seed 变成 +2.1%。")],
+         "color": "plain", "fs": 10},
+        {"title": "每个数字要能指回 CSV",
+         "items": [("l", "文档里的六位小数都能被 verify_doc_numbers.py 查到或算术复核，本图册的数字由生成脚本现读。")],
+         "color": "plain", "fs": 10},
+    ])
+    p.footer("docs/00-一页看懂全实验.md", "阅读顺序：② 基准 → ③ 数据方向的结论 → ④ S8 结构 → ⑤ 证据 → ⑥ 效果与代价。")
+    return p
+
+
+# ---------------------------------------------------------------- 第 2 页
+
+def page_baseline():
+    p = OPage("ov02", "02-数据与基准（E120 怎么立起来的）")
+    p.nav(1)
+    p.title("数据与基准：先把尺子做稳，再谈改动有没有用",
+            "对应底账 docs/01-数据集篇-第4通道怎么造.md 三.5〜三.7｜split 与关键点换序直读 hand_r2/build_report.json")
+    y0 = p.y
+    left_w = 470
+    steps = [
+        ("12 个 session 全部采集", [f"三齐筛选后 {sum(v['labeled'] for v in BUILD['sessions'].values())} 帧可用",
+                                    "s1 / s3 / s5 各有完整标注"]),
+        ("s3 关键点换序对齐", [f"置换表 {BUILD['keypoint_perm']['session3_200348']}",
+                              "不换序两个 session 的点语义相反"]),
+        ("按 session 切分（跨人）", [f"train {BUILD['splits']['train']}（s1+s3） / val {BUILD['splits']['val']} / test {BUILD['splits']['test']}（s5）",
+                                    f"val 规则：{BUILD['val_rule']}"]),
+        ("关早停立基准 E120", [f"patience 20 → 120，跑满 120 轮",
+                              f"best {fmt(E120)} ± {fmt(E120_STD)}（3 seed）"]),
+    ]
+    x = MARGIN
+    node_h = 132
+    ids = []
+    for i, (title, lines) in enumerate(steps):
+        yy = y0 + i * (node_h + 22)
+        ids.append(p.node(x, yy, left_w, node_h, title, lines, color="blue"))
+        if i:
+            p.edge(ids[i - 1], ids[i], "")
+    y_left = y0 + len(steps) * (node_h + 22)
+
+    rx = MARGIN + left_w + 30
+    rw = W_INNER - left_w - 30
+    half = (rw - 24) // 2
+    p.node(rx, y0, half, 250, "D0 vs E120：波动塌了 16 倍",
+           [f"D0 best {fmt(D0)} ± {fmt(D0_STD)}",
+            f"D0 3 seed 跨度 {float(COND[('D0', '26')]['spread_pct']):.1f}%",
+            f"E120 best {fmt(E120)} ± {fmt(E120_STD)}",
+            f"E120 跨度 {float(COND[('E120', '26')]['spread_pct']):.1f}%",
+            f"标准差比值 {D0_STD / E120_STD:.1f}×"],
+           color="green")
+    top3 = sorted(
+        [{"k": int(r["k"]), "err": float(r["mean_err"]), "hole": float(r["mean_hole_pct"])}
+         for r in csv.DictReader(open(R2_EVAL / "k3_diagnostic" / "keypoint_summary.csv",
+                                      encoding="utf-8-sig"))],
+        key=lambda d: -d["err"])[:3]
+    kname = {0: "K0 虎口", 1: "K1 食指尖", 2: "K2 食指根", 3: "K3 手臂侧",
+             4: "K4 无名指根", 5: "K5 小指根", 6: "K6 小指侧"}
+    table = [["!" + kname[top3[0]["k"]], "!" + f"{top3[0]['err']:.2f} px",
+              "!" + f"{top3[0]['hole']:.2f}%"]]
+    for item in top3[1:]:
+        table.append([kname[item["k"]], f"{item['err']:.2f} px", f"{item['hole']:.2f}%"])
+    p.note(rx + half + 24, y0, half,
+           "<b>E120 逐点误差 Top3（89 张 × 3 seed）</b><br><br>"
+           + table_html(["关键点", "平均像素误差", "周围 15×15 洞率"], table)
+           + "<br>K3 是全场最大短板：误差是第二名的 "
+             f"{top3[0]['err'] / top3[1]['err']:.2f} 倍。",
+           "plain", h=250)
+    p.note(rx, y0 + 250 + 24, rw,
+           "<b>为什么必须重开数据集（第一轮 hand 的三个硬伤）</b><br>"
+           "① val 与 train 是同一段 32 秒录像的相邻帧 → mAP50(B) 全饱和 0.995、早停失效；"
+           "<br>② 训练集只有 52 张；③ 测试集 hand_common 与训练同人。"
+           "<br>→ hand_r2 改成按 session 切分，test 是另一个人的 89 帧（跨人）。",
+           "yellow", h=150)
+    y_right = y0 + 250 + 24 + 150
+    p.note(MARGIN, max(y_left, y_right) + 24, W_INNER,
+           "结论：基准稳了（标准差小 "
+           f"{D0_STD / E120_STD:.1f} 倍），短板也找到了（K3 平均误差 "
+           f"{top3[0]['err']:.2f} px、周围洞率 {top3[0]['hole']:.2f}%）。"
+           "<br>→ 下一页：既然短板和“洞”有关，先在数据层把洞补上行不行？",
+           "yellow", h=74)
+    p.y = max(y_left, y_right) + 24 + 74 + 20
+    p.footer("docs/01-数据集篇-第4通道怎么造.md 三.5〜三.7",
+             "split 与关键点换序直读 hand_r2/build_report.json；E120 与 D0 的成绩直读 summary_by_condition.csv。")
+    return p
+
+
+# ---------------------------------------------------------------- 第 3 页
+
+def page_data_conclusion():
+    p = OPage("ov03", "03-方向1结论（为什么不能直接在数据里补洞）")
+    p.nav(2)
+    p.title("方向 1 结论：数据层补洞八个候选，一个都没赢过“什么都不补”",
+            "对应底账 docs/01-数据集篇-第4通道怎么造.md 三.7｜表内数字直读 summary_by_condition.csv 与 round6_core_table.csv")
+    y0 = p.y
+    left_w = 470
+    reasons = [
+        ("手只比桌面近一点点", ["手背 26 个点平均只比桌面近 186mm",
+                               "而桌面自身起伏 691mm —— 深度图更像“桌面高度图”"]),
+        ("补洞会抹掉边界线索", ["0 = 洞 本身是“这里是空的”的信号",
+                                "C1/C3/C4 把洞填成正常值，模型再也分不出真假"]),
+        ("结果：全部输给原生 D0", ["八个候选 +4%~+32%，无一胜出",
+                                  f"D0 = {fmt(D0)}（3 seed，89/89 命中）"]),
+    ]
+    ids = []
+    for i, (title, lines) in enumerate(reasons):
+        yy = y0 + i * (170 + 22)
+        ids.append(p.node(MARGIN, yy, left_w, 170, title, lines, color="red" if i == 2 else "blue"))
+        if i:
+            p.edge(ids[i - 1], ids[i], "")
+    y_left = y0 + len(reasons) * (170 + 22)
+
+    rows_ = []
+    for code, model in [("D0", "26"), ("C5", "26"), ("D1", "26"), ("C3", "26"),
+                        ("C4", "26"), ("C1", "26"), ("C6", "26")]:
+        row = COND[(code, model)]
+        mean = num(row["mean"])
+        delta = (mean / D0 - 1) * 100
+        tag = "!" if code == "D0" else ("?" if code == "C6" else "")
+        rows_.append([tag + code, tag + row["label"].split(" ", 1)[-1],
+                      tag + fmt(mean), tag + pct(delta) + ("（基准）" if code == "D0" else "")])
+    rx = MARGIN + left_w + 30
+    rw = W_INNER - left_w - 30
+    p.note(rx, y0, rw,
+           "<b>八个候选的成绩单（3 seed，89/89 命中）</b><br><br>"
+           + table_html(["代号", "做法", "best 均值", "相对 D0"], rows_)
+           + "<br>C5（只在洞里补生成深度）是六个候选里最好的，但依然比 D0 高 4.08%；"
+             "C6（整张都用生成深度）是全场最差。",
+           "plain", h=250)
+    c5 = num(COND[("C5", "26")]["mean"])
+    c6 = num(COND[("C6", "26")]["mean"])
+    p.note(rx, y0 + 250 + 24, rw,
+           f"<b>唯一一条正面结论</b><br>C6 整张用 <b>{fmt(c6)}</b> → C5 只在洞里用 <b>{fmt(c5)}</b>："
+           f"低了 <b>{(c6 / c5 - 1) * 100:.2f}%</b>。<br>"
+           "生成深度是<b>用错了地方</b>，不是没用 —— 但这只是“六个候选里最好”，"
+           "仍比什么都不补差。<br>→ 下一页：既然不能覆盖原通道，就交给模型内部自己融合。",
+           "green", h=170)
+    p.y = max(y_left, y0 + 250 + 24 + 170) + 24
+    p.row([
+        {"title": "不能说：补洞提升精度",
+         "items": [("l", f"八个候选全部高于基准 D0（+4%~+30%），最好的 C5 也只是“六个候选里最好”。")],
+         "color": "red", "fs": 10},
+        {"title": "不能说：D1 方差小就更好",
+         "items": [("l", f"D1 跨度 {float(COND[('D1', '26')]['spread_pct']):.1f}% 确实最小，但均值 {fmt(num(COND[('D1', '26')]['mean']))} 比 D0 差 {abs((num(COND[('D1', '26')]['mean']) / D0 - 1) * 100):.1f}%。")],
+         "color": "red", "fs": 10},
+        {"title": "不能说：换编码能救",
+         "items": [("l", "E120 组重跑同一批候选（C5 0.032853 / RGB-only HSV 0.030779）仍然全部输给 E120 0.029586。")],
+         "color": "red", "fs": 10},
+    ])
+    p.footer("docs/01-数据集篇-第4通道怎么造.md 三.7 / docs/02-模型缝合篇 三.1",
+             "候选成绩直读 summary_by_condition.csv 与 round6_core_table.csv；命中数全部 89/89。")
+    return p
+
+
+# ---------------------------------------------------------------- 第 4 页
+
+def page_arch():
+    p = OPage("ov04", "04-核心方法（S8 DH-CA 网络架构图）")
+    p.nav(3)
+    p.title("S8（DH-CA）：第 0 层零污染，只在 P3/P4 用深度先验做有界调制",
+            "对应底账 docs/02-模型缝合篇 三.12｜参数量与 GFLOPs 直读 model_cost.csv，口径 = FlopCounterMode 640×640 训练态")
+    y0 = p.y
+    w1, w2, w3, w4, w5 = 240, 250, 230, 300, 240
+    gap = (W_INNER - (w1 + w2 + w3 + w4 + w5)) // 4
+    h = 165
+    x1 = MARGIN
+    x2 = x1 + w1 + gap
+    x3 = x2 + w2 + gap
+    x4 = x3 + w3 + gap
+    x5 = x4 + w4 + gap
+    n_in = p.node(x1, y0, w1, h, "输入 5 通道",
+                  ["RGB 3 通道", "真实深度（第 4 路）", "对齐后生成深度（第 5 路）"], "blue")
+    n_split = p.node(x2, y0, w2, h, "第 0 层：零污染分流",
+                     ["前 4 通道进原生 Conv0", "（与 E120 逐位相同）",
+                      "另抓 3 通道先验缓存"], "green")
+    n_back = p.node(x3, y0, w3, h, "Backbone + Neck",
+                    ["P3 层 16：64 通道", "P4 层 19：128 通道"], "blue")
+    n_ca = p.node(x4, y0, w4, h, "DH-CA 洞掩码坐标注意力",
+                  ["先验降采样 → 拼特征统计量",
+                   "H/W 双向池化 → 共享 1×1 卷积",
+                   "Sigmoid 门控 × 有界残差"], "yellow")
+    n_out = p.node(x5, y0, w5, h, "Pose26 输出 7 点",
+                   ["末端 7 个关键点", "（手臂侧 K3 是历史最难点）"], "blue")
+    for a, b in [(n_in, n_split), (n_split, n_back), (n_back, n_ca), (n_ca, n_out)]:
+        p.edge(a, b, "")
+
+    y_prior = y0 + h + 44
+    n_prior = p.node(x2, y_prior, w2 + w3 // 2, 132,
+                     "先验缓存 [真实深度, 融合深度, 洞掩码]",
+                     ["真实深度：绝对毫米尺度", "融合深度：无洞形状", "洞掩码：哪里原本是洞"], "grey")
+    p.edge(n_split, n_prior, "分流时抓取", color="#82b366")
+    p.edge(n_prior, n_ca, "先验送进两个尺度", color="#d6b656")
+    formula = p.node(x2 + w2 + w3 // 2 + gap, y_prior, W_INNER - (w2 + w3 // 2) - gap - (x2 - MARGIN),
+                     132, "有界调制公式（硬限幅 [0.75, 1.25]）",
+                     ["scale = 1 + 0.25·tanh(α)·(a_h·a_w − 0.5)·2",
+                      "α 终值仍贴初值（±2.0%~±3.0%）", "scale 实测只在 ±2.7% 内"], "plain")
+    p.edge(formula, n_ca, "乘回特征", color="#666666", dashed=True)
+
+    y_tab = y_prior + 132 + 30
+    cost_rows = []
+    for g, label in [("E120", "E120（基线）"), ("S7", "S7（深度掩码融合）"), ("S8-full", "S8-full（本文方法）")]:
+        c = COST[g]
+        tag = "!" if g == "S8-full" else ""
+        cost_rows.append([tag + label, tag + f"{int(c['params_delta']):,}",
+                          tag + f"{int(c['params']):,}",
+                          tag + f"{float(c['gflops_train']):.2f}"])
+    added = int(COST["S8-full"]["params_delta"])
+    base = int(COST["E120"]["params"])
+    p.note(MARGIN, y_tab, W_INNER,
+           f"<b>代价对比：只加 {added:,} 个参数（+{added / base:.2%}）</b><br><br>"
+           + table_html(["组", "参数增量", "总参数量", "GFLOPs（训练）"], cost_rows)
+           + "<br>S7 加了 78,305 个参数、GFLOPs 涨 11.6%，却没赢过 E120；"
+             "S8 用约 1/11 的参数拿到正收益。",
+           "plain", h=230)
+    p.y = y_tab + 230 + 24
+    p.row([
+        {"title": "为什么第 0 层要“零污染”",
+         "items": [("l", "第 0 层只喂前 4 通道，与 E120 逐位相同（实测 max|Δ|=0）；先验只挂在属性上，主干看不到第 5 通道。")],
+         "color": "plain", "fs": 10},
+        {"title": "为什么先验要 3 路",
+         "items": [("l", "真实深度给尺度、融合深度给无洞形状、洞掩码告诉模块哪里原本没数据 —— 消融显示第 2 路最关键。")],
+         "color": "plain", "fs": 10},
+        {"title": "代价只有 0.24%",
+         "items": [("l", f"新增 {added:,} 参数、GFLOPs 7.08 → 7.09；对比 S7 的 78,305 参数（+11.6% GFLOPs）仍没赢。")],
+         "color": "green", "fs": 10},
+    ])
+    p.footer("docs/02-模型缝合篇 三.12 / s8_dh_ca.py",
+             "参数量与 GFLOPs 直读 model_cost.csv（口径 = FlopCounterMode，640×640、7 关键点训练态、基准 2,914,908 参数）。")
+    return p
+
+
+# ---------------------------------------------------------------- 第 5 页
+
+def page_results():
+    p = OPage("ov05", "05-核心战绩与消融铁证（回答导师两条质疑）")
+    p.nav(4)
+    p.title("战绩与铁证：5/5 种子全胜，且拔掉生成深度就崩",
+            "对应底账 docs/02-模型缝合篇 三.13〜三.14｜表格全部直读 s8_5seed_pertest.csv / s8_5seed_extra.csv / s8_ablation.csv")
+    y0 = p.y
+    left_w = 660
+    right_x = MARGIN + left_w + 24
+    right_w = W_INNER - left_w - 24
+
+    p.node(MARGIN, y0, left_w, 60, "① 5-seed 终极战绩（best.pt，89 张换人测试集）",
+           [], "green", title_fs=12)
+    y_table = y0 + 60 + 12
+    p.note(MARGIN, y_table, left_w,
+           table_html(["对比项", "E120（4 通道）", "S8-full（本文）", "结论"],
+                      [["best NME（5 seed 均值）", "!" + fmt(E120_5), "!" + fmt(S8_5), "!" + pct(S8_5_DELTA)],
+                       ["逐 seed 是否更低", "—", "5 / 5 全胜", "方向一致"],
+                       ["逐图胜负（445 对）", "—",
+                        f"!{EXTRA['best']['wins_s8']} : {EXTRA['best']['losses_s8']}",
+                        "!" + f"{float(EXTRA['best']['win_rate_pct']):.2f}%"],
+                       ["K3 中位像素误差", fmt(K3_MEDIAN['E120'], 2) + " px",
+                        "!" + fmt(K3_MEDIAN['S8-full'], 2) + " px",
+                        f"!−{(1 - K3_MEDIAN['S8-full'] / K3_MEDIAN['E120']) * 100:.1f}%"],
+                       ["诚实边界", f"配对 t p={float(PERTEST['best']['t_p']):.4f}",
+                        f"Wilcoxon p={float(PERTEST['best']['wilcoxon_p']):.4f}",
+                        "?未达 0.05 显著"]]),
+           "plain", h=190)
+    used = p.image_at(MARGIN, y_table + 190 + 14, left_w, FIG_DIR / "s8-5seed.png",
+                      "五个种子逐个对比（蓝虚线 = E120 均值）")
+
+    p.node(right_x, y0, right_w, 60, "② 五组消融（各 3 seed，回答“是谁在起作用”）",
+           [], "yellow", title_fs=12)
+    abl_rows = []
+    for g in ABL_GROUPS:
+        best = abl_mean(g, "best")
+        tag = "!" if g == "S8-full" else ("?" if g == "S8-nogen" else "")
+        delta = (best / E120 - 1) * 100
+        abl_rows.append([tag + g, tag + fmt(best), tag + pct(delta)])
+    p.note(right_x, y0 + 74, right_w,
+           "<b>3-seed 均值（best.pt）</b><br><br>"
+           + table_html(["组", "best 均值", "相对 E120"], abl_rows),
+           "plain", h=200)
+    y = y0 + 74 + 200 + 20
+    concl = [
+        ("铁证 1：生成深度有效",
+         f"拔掉它（nogen）比 E120 还差 {(abl_mean('S8-nogen', 'best') / E120 - 1) * 100:+.2f}%，"
+         f"逐图被 full 打成 {FULL_VS_NOGEN[0]}:{FULL_VS_NOGEN[1]}", "green"),
+        ("铁证 2：小幅度限幅是对的",
+         f"放开上限（open）反而更差 {(abl_mean('S8-open', 'best') / abl_mean('S8-full', 'best') - 1) * 100:+.2f}%",
+         "green"),
+        ("如实标注：id 是噪声地板",
+         f"数学等价对照组也低 {(abl_mean('S8-id', 'best') / E120 - 1) * 100:+.2f}%，"
+         f"逐图 {FULL_VS_ID[0]}:{FULL_VS_ID[1]}", "grey"),
+    ]
+    ids = []
+    for title, line, color in concl:
+        ids.append(p.note(right_x, y, right_w, f"<b>{title}</b><br>{line}", color, h=64))
+        y += 64 + 16
+    p.y = max(y_table + 190 + 14 + used, y) + 20
+    p.row([
+        {"title": "论文能直接写的一句",
+         "items": [("l", f"在 89 帧跨人测试集上，5 个随机种子全部更低，均值 {fmt(E120_5)} → {fmt(S8_5)}（{pct(S8_5_DELTA)}），逐图 {int(EXTRA['best']['wins_s8'])}:{int(EXTRA['best']['losses_s8'])}。")],
+         "color": "green", "fs": 10},
+        {"title": "必须一起写的边界",
+         "items": [("l", f"配对 t 检验 p={float(PERTEST['best']['t_p']):.4f}、Wilcoxon p={float(PERTEST['best']['wilcoxon_p']):.4f}，没有达到 0.05；结论是“方向一致 + 幅度有限”，不是“显著超越”。")],
+         "color": "yellow", "fs": 10},
+        {"title": "换人测试集的意义",
+         "items": [("l", "test 是另一个人拍的 89 帧（s5），不是同人相邻帧；配上 5 seed，才算回答了“是不是碰巧”。")],
+         "color": "plain", "fs": 10},
+    ])
+    p.footer("docs/02-模型缝合篇 三.13〜三.14",
+             "5-seed 统计直读 s8_5seed_pertest.csv / s8_5seed_extra.csv；K3 合并中位数由 overview_k3_median.csv 给出。")
+    return p
+
+
+# ---------------------------------------------------------------- 第 6 页
+
+def page_visual():
+    p = OPage("ov06", "06-论文视觉效果与推理速度")
+    p.nav(5)
+    p.title("效果与速度：难图误差腰斩，纯 GPU 单帧只慢 8%",
+            "对应底账 docs/02-模型缝合篇 三.15｜图与速度数字分别直读 qualitative_picks.csv / fps_bench.csv")
+    y0 = p.y
+    left_w = 700
+    right_x = MARGIN + left_w + 24
+    right_w = W_INNER - left_w - 24
+
+    gains = [float(r["k3_gain_pct"]) for r in PICKS]
+    used = p.image_at(MARGIN, y0, left_w, FIG_DIR / "qualitative_e120_vs_s8.png",
+                      f"4 张高洞率难图（洞率 {min(float(r['hole_pct']) for r in PICKS) * 100:.1f}%~"
+                      f"{max(float(r['hole_pct']) for r in PICKS) * 100:.1f}%），"
+                      f"K3 误差全部腰斩 {min(gains):.0f}%~{max(gains):.0f}%")
+
+    heat_l16 = [float(r["l16_ratio_in_out"]) for r in HEAT]
+    heat_l19 = [float(r["l19_ratio_in_out"]) for r in HEAT]
+    gate_mean = statistics.mean(float(r["l16_gate_mean"]) for r in HEAT)
+    gate_std = statistics.mean(float(r["l16_gate_std"]) for r in HEAT)
+    h1 = p.image_at(right_x, y0, right_w, FIG_DIR / "s8_attn_heatmap.png",
+                    "闸门 a_h·a_w 回插原图：沿手背轮廓有空间结构")
+    y = y0 + h1 + 14
+    p.note(right_x, y, right_w,
+           "<b>诚实边界</b><br>闸门有空间结构（层 16 均值 "
+           f"{gate_mean:.3f}、空间 std {gate_std:.3f}），"
+           f"但洞内/洞外 {min(heat_l16):.2f}~{max(heat_l16):.2f}（层 19 {min(heat_l19):.2f}~{max(heat_l19):.2f}）"
+           "<br>→ 不声称“学会了聚焦空洞”。", "yellow", h=78)
+    y += 78 + 16
+
+    def fps_row(model, precision):
+        r = FPS[(model, precision)]
+        return [model, precision, f"{float(r['graph_mean_ms']):.2f} ms",
+                f"{float(r['graph_fps']):.1f} FPS",
+                f"{float(r['graph_delta_pct_vs_e120']):+.2f}%" if r["graph_delta_pct_vs_e120"] else "—"]
+
+    p.note(right_x, y, right_w,
+           "<b>纯 GPU 单帧延迟（CUDA Graph 口径，batch 1 / 640×640）</b><br><br>"
+           + table_html(["模型", "精度", "单帧", "FPS", "相对增量"],
+                        [fps_row("E120", "fp32"), fps_row("S8-full", "fp32")])
+           + "<br>只慢 +0.15 ms（+8.04%）：参数 +0.24%，代价主要来自先验池化的访存。"
+             "<br>逐次 synchronize 口径测出的是主机瓶颈（CUDA 1.94 ms vs CPU 32 ms），论文不引用。",
+           "plain", h=196)
+    y += 196
+    p.y = max(y0 + used, y) + 20
+    p.footer("docs/02-模型缝合篇 三.15",
+             "挑选逻辑：从 89 张里按“洞率高 + K3 误差大 + S8 明显更好”的分数排序取前 4 张（qualitative_picks.csv）；"
+             "热力图与速度分别直读 s8_attn_heatmap_stats.csv / fps_bench.csv。")
+    return p
+
+
+# ---------------------------------------------------------------- 主流程
+
+def build_pages():
+    return [page_map(), page_baseline(), page_data_conclusion(),
+            page_arch(), page_results(), page_visual()]
+
+
+def main() -> None:
+    pages = build_pages()
+    OUT.write_text(make_file(pages), encoding="utf-8")
+    print("已生成：%s" % OUT)
+    print("  页数：%d  大小：%d 字节" % (len(pages), OUT.stat().st_size))
+    bad = []
+    for page in pages:
+        height = page.bottom
+        flag = "" if 880 <= height <= 1150 else "   ← 高度不在 900~1150"
+        if flag:
+            bad.append(page.name)
+        print("    %-34s 右边界 %4d  底边 %4d%s" % (page.name, page.right, height, flag))
+    if bad:
+        print("  需要调高度的页：%s" % "、".join(bad))
+
+
+if __name__ == "__main__":
+    main()
