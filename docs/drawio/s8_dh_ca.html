@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>S8 (DH-CA) 离线交互原理图解（可本地双击打开）</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+      background: #f8fafc; color: #0f172a; line-height: 1.5; padding-bottom: 48px;
+    }
+    .container { max-width: 1120px; margin: 0 auto; padding: 20px 16px 0; display: flex; flex-direction: column; gap: 18px; }
+    .card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 20px; box-shadow: 0 1px 3px rgba(15,23,42,0.04); }
+    .header-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+    .badge { display: inline-block; font-size: 12px; font-weight: 700; color: #1d4ed8; background: #eff6ff; padding: 4px 10px; border-radius: 999px; margin-bottom: 6px; }
+    h1 { font-size: 22px; font-weight: 800; color: #0f172a; }
+    h2 { font-size: 17px; font-weight: 700; color: #0f172a; }
+    .subtext { font-size: 13px; color: #475569; margin-top: 4px; }
+    .btn-group { display: flex; flex-wrap: wrap; gap: 8px; }
+    button {
+      font-family: inherit; cursor: pointer; border-radius: 10px; font-weight: 600;
+      border: 1px solid #cbd5e1; background: #ffffff; color: #334155; padding: 8px 14px; font-size: 13px; transition: all 0.15s ease;
+    }
+    button:hover { background: #f1f5f9; }
+    .mode-btn.active { background: #0f172a; color: #ffffff; border-color: #0f172a; }
+    .btn-primary { background: #2563eb; color: #ffffff; border-color: #2563eb; }
+    .btn-primary:hover { background: #1d4ed8; }
+    .btn-emerald { background: #059669; color: #ffffff; border-color: #059669; }
+    .btn-emerald:hover { background: #047857; }
+    .btn-rose { background: #fff1f2; color: #9f1239; border-color: #fda4af; }
+    .btn-rose:hover { background: #ffe4e6; }
+
+    .metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-top: 16px; padding-top: 16px; border-top: 1px solid #f1f5f9; }
+    .metric-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px; }
+    .metric-label { font-size: 12px; color: #64748b; }
+    .metric-val { font-size: 15px; font-weight: 800; margin-top: 3px; }
+    .text-green { color: #047857; }
+    .text-blue { color: #1d4ed8; }
+    .text-amber { color: #b45309; }
+    .text-red { color: #be123c; }
+    .text-slate { color: #334155; }
+
+    .step-nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
+    .step-btn { text-align: left; padding: 12px 14px; border-radius: 12px; border: 1px solid #e2e8f0; background: #ffffff; }
+    .step-btn .st-k { font-size: 11px; opacity: 0.8; font-weight: 600; }
+    .step-btn .st-t { font-size: 13.5px; font-weight: 700; margin-top: 2px; }
+    .step-btn.active { background: #2563eb; color: #ffffff; border-color: #2563eb; box-shadow: 0 4px 12px rgba(37,99,235,0.22); }
+
+    .hidden { display: none !important; }
+    .panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+    .caption-bar {
+      background: #0f172a; color: #f8fafc; border-radius: 12px; padding: 11px 16px; font-size: 13px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px;
+    }
+    .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 8px; flex-shrink: 0; }
+    .svg-wrap { width: 100%; overflow-x: auto; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; }
+    .pulse-flow { stroke-dasharray: 6 6; animation: dash 1.2s linear infinite; }
+    @keyframes dash { to { stroke-dashoffset: -12; } }
+
+    .five-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; }
+    .map-card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; align-items: center; }
+    .cell-grid { display: grid; gap: 1px; background: #cbd5e1; padding: 1px; border-radius: 6px; width: 100%; max-width: 165px; }
+    .pixel-cell { aspect-ratio: 1 / 1; transition: transform 0.12s ease, outline 0.12s ease, opacity 0.2s ease; cursor: crosshair; }
+    .pixel-cell:hover { transform: scale(1.22); z-index: 10; outline: 2px solid #0f172a; border-radius: 2px; }
+    .scan-highlight-row { outline: 2px solid #2563eb !important; z-index: 5; }
+    .scan-highlight-col { outline: 2px solid #ea580c !important; z-index: 5; }
+    .scan-highlight-cross { outline: 2.5px solid #facc15 !important; transform: scale(1.18); z-index: 8; }
+    .glow-box { box-shadow: 0 0 0 3px rgba(37,99,235,0.35); background: #eff6ff !important; }
+
+    .notice-box { background: #fffbeb; border: 1px solid #fde68a; color: #78350f; border-radius: 12px; padding: 12px 14px; font-size: 13px; margin-bottom: 14px; }
+    .dashed-box { background: #f8fafc; border: 2px dashed #cbd5e1; border-radius: 14px; padding: 24px; text-align: center; }
+
+    .ca-stage { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 18px; align-items: center; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; padding: 18px; }
+    .micro-section { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; padding: 16px; margin-bottom: 16px; }
+    .micro-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; align-items: center; margin-top: 12px; }
+    .inner-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; }
+    .ch64-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
+    .ch-pill { height: 20px; border-radius: 4px; background: #e2e8f0; color: #64748b; font-size: 10px; font-family: monospace; display: flex; align-items: center; justify-content: center; transition: all 0.15s; }
+    .pair-grid { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; gap: 10px; align-items: center; margin-top: 12px; }
+    @media (max-width: 768px) { .pair-grid { grid-template-columns: 1fr; } }
+
+    .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+    .slider-wrap { width: 100%; accent-color: #2563eb; margin: 6px 0; }
+    .ruler { position: relative; height: 28px; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; }
+    .ruler-mid { position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; background: #94a3b8; z-index: 2; }
+    .ruler-bar { position: absolute; top: 4px; bottom: 4px; border-radius: 5px; transition: all 0.15s ease; }
+
+    .footer-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+    .footer-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; font-size: 12.5px; color: #475569; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .tag { display: inline-block; font-size: 11px; padding: 2px 7px; border-radius: 6px; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <!-- 顶部标题 + 三模式对比 -->
+    <header class="card">
+      <div class="header-top">
+        <div>
+          <span class="badge">100% 离线单文件 · 零外网依赖 · 可直接提交仓库与答辩演示</span>
+          <h1>S8 (DH-CA) 交互式原理动画图解</h1>
+          <p class="subtext">右上角切换「原版 E120 / 完整版 S8 / 拔掉生成深度 nogen」做对比，再点下方 5 个标签播放每一步动画。</p>
+        </div>
+        <div class="btn-group" id="modeSelector">
+          <button type="button" data-mode="e120" class="mode-btn">对照：原版 YOLO (E120)</button>
+          <button type="button" data-mode="s8" class="mode-btn active">本文：完整版 S8 (DH-CA)</button>
+          <button type="button" data-mode="nogen" class="mode-btn">消融：拔掉生成深度 (nogen)</button>
+        </div>
+      </div>
+
+      <div class="metrics-grid">
+        <div class="metric-box">
+          <div class="metric-label">当前模式</div>
+          <div class="metric-val text-slate" id="mName">完整版 S8 (DH-CA)</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">测试误差 NME (3-seed / 5-seed)</div>
+          <div class="metric-val text-green" id="mNme">0.026263 (−11.23%)</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">最难点 K3 平均像素误差</div>
+          <div class="metric-val text-blue" id="mK3">40.15 px (−22.0%)</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">新增参数 / 纯 GPU 速度</div>
+          <div class="metric-val text-slate" id="mCost">+6,944 (+0.24%) · 495.0 FPS</div>
+        </div>
+      </div>
+    </header>
+
+    <!-- 5步导航 -->
+    <nav class="step-nav" id="stepTabs">
+      <button type="button" data-step="1" class="step-btn active">
+        <div class="st-k">第 1 步 · 全程流动动画</div>
+        <div class="st-t">大门零污染 + 暗道会合</div>
+      </button>
+      <button type="button" data-step="2" class="step-btn">
+        <div class="st-k">第 2 步 · 零件 ②</div>
+        <div class="st-t">64→2 浓缩 + 3 小抄 = 5 图</div>
+      </button>
+      <button type="button" data-step="3" class="step-btn">
+        <div class="st-k">第 3 步 · 零件 ① 动画</div>
+        <div class="st-t">横竖激光扫描织权重图</div>
+      </button>
+      <button type="button" data-step="5" class="step-btn">
+        <div class="st-k">★ 微观算术动画</div>
+        <div class="st-t">1×1 卷积配方 &amp; 64×64 相乘</div>
+      </button>
+      <button type="button" data-step="4" class="step-btn">
+        <div class="st-k">第 4 步 · 零件 ③</div>
+        <div class="st-t">±25% 限幅微调防翻车</div>
+      </button>
+    </nav>
+
+    <!-- 主内容面板 -->
+    <main class="card">
+
+      <!-- STEP 1 -->
+      <section id="panel-1" class="step-panel">
+        <div class="panel-head">
+          <div>
+            <h2>第 1 步：点「▶ 播放」看一张手背图如何走完 YOLO 全程</h2>
+            <p class="subtext" id="s1Desc">S8 大门 0 污染，同时走暗道把 [真实深度 + 生成深度 + 黑洞掩码] 送到第 16/19 层会合。</p>
+          </div>
+          <button type="button" id="btnPlayFlow" class="btn-primary">▶ 播放数据流动动画</button>
+        </div>
+
+        <div class="caption-bar">
+          <div style="display:flex;align-items:center;"><span class="dot" style="background:#34d399;"></span><span id="flowCaption">点击右上角「▶ 播放数据流动动画」，观察数据包如何在第 0 层分流、在第 16/19 层会合！</span></div>
+        </div>
+
+        <div class="svg-wrap">
+          <svg viewBox="0 0 920 340" style="width:100%;min-width:640px;height:auto;display:block;">
+            <defs>
+              <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb"/></marker>
+              <marker id="arrowSlate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/></marker>
+              <marker id="arrowOrange" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#ea580c"/></marker>
+            </defs>
+
+            <rect x="18" y="56" width="148" height="196" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+            <text x="92" y="80" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">输入图像</text>
+            <rect x="28" y="92" width="128" height="32" rx="6" fill="#dbeafe" stroke="#93c5fd"/>
+            <text x="92" y="112" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1e3a8a">RGB 彩色图 (3张)</text>
+            <rect x="28" y="132" width="128" height="34" rx="6" fill="#dcfce7" stroke="#86efac"/>
+            <text x="92" y="153" text-anchor="middle" font-size="10" font-weight="600" fill="#14532d">真实深度 real_d (1张)</text>
+            <g id="svgInputGen">
+              <rect x="28" y="174" width="128" height="34" rx="6" fill="#ffedd5" stroke="#fdba74"/>
+              <text x="92" y="195" text-anchor="middle" font-size="10" font-weight="600" fill="#9a3412" id="svgGenText">生成深度 fused_d (1张)</text>
+            </g>
+            <text x="92" y="232" text-anchor="middle" font-size="10.5" font-weight="600" fill="#475569" id="svgChCount">共 5 张输入图</text>
+
+            <line x1="166" y1="130" x2="225" y2="130" stroke="#64748b" stroke-width="2.5" marker-end="url(#arrowSlate)"/>
+            <rect x="232" y="84" width="150" height="92" rx="12" fill="#ffffff" stroke="#3b82f6" stroke-width="2"/>
+            <text x="307" y="108" text-anchor="middle" font-size="13" font-weight="700" fill="#1d4ed8">第 0 层 (原版大门)</text>
+            <text x="307" y="128" text-anchor="middle" font-size="10.5" fill="#334155">只吃前 4 张 (RGB+真深度)</text>
+            <text x="307" y="148" text-anchor="middle" font-size="10.5" font-weight="600" fill="#059669">零污染：逐位等于原版</text>
+            <text x="307" y="165" text-anchor="middle" font-size="10" fill="#64748b">保护预训练权重不被撬坏</text>
+
+            <line x1="382" y1="130" x2="438" y2="130" stroke="#64748b" stroke-width="2.5" marker-end="url(#arrowSlate)"/>
+            <rect x="445" y="96" width="115" height="68" rx="12" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.8"/>
+            <text x="502" y="125" text-anchor="middle" font-size="12" font-weight="700" fill="#334155">YOLO 主干</text>
+            <text x="502" y="145" text-anchor="middle" font-size="11" fill="#64748b">第 1~15 层</text>
+
+            <line x1="560" y1="130" x2="612" y2="130" stroke="#64748b" stroke-width="2.5" marker-end="url(#arrowSlate)"/>
+
+            <rect x="618" y="70" width="156" height="120" rx="12" fill="#eff6ff" stroke="#2563eb" stroke-width="2.5" id="svgP3Box"/>
+            <text x="696" y="94" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1e3a8a">第 16 &amp; 19 层 (P3/P4)</text>
+            <text x="696" y="114" text-anchor="middle" font-size="11" font-weight="600" fill="#2563eb" id="svgP3Sub">插入 DH-CA 小调音台</text>
+            <text x="696" y="135" text-anchor="middle" font-size="10.5" fill="#334155" id="svgP3Desc1">64张特征 + 3张深度小抄</text>
+            <text x="696" y="153" text-anchor="middle" font-size="10.5" fill="#334155" id="svgP3Desc2">横竖扫描 + ±25% 限幅微调</text>
+            <text x="696" y="174" text-anchor="middle" font-size="10" font-weight="600" fill="#059669" id="svgP3Param">仅 +6,944 参数 (+0.24%)</text>
+
+            <line x1="774" y1="130" x2="812" y2="130" stroke="#2563eb" stroke-width="2.5" marker-end="url(#arrowBlue)"/>
+            <rect x="818" y="90" width="84" height="80" rx="12" fill="#0f172a"/>
+            <text x="860" y="120" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">Pose26</text>
+            <text x="860" y="140" text-anchor="middle" font-size="11" fill="#93c5fd">输出 7 点</text>
+            <text x="860" y="158" text-anchor="middle" font-size="10" fill="#cbd5e1" id="svgOutK3">K3: 40.15px</text>
+
+            <g id="svgSecretPath">
+              <path d="M 307 176 L 307 268 L 696 268 L 696 196" fill="none" stroke="#ea580c" stroke-width="3" class="pulse-flow" marker-end="url(#arrowOrange)" id="svgSecretLine"/>
+              <rect x="320" y="234" width="366" height="68" rx="10" fill="#fff7ed" stroke="#f97316" stroke-width="1.8"/>
+              <text x="503" y="256" text-anchor="middle" font-size="12" font-weight="700" fill="#9a3412">暗道：缓存 3 张深度小抄（0 新增参数）</text>
+              <text x="503" y="276" text-anchor="middle" font-size="10.5" fill="#c2410c" id="svgSecretDetail">[ 真实深度 real_d ，生成深度 fused_d ，现算洞掩码 mask ]</text>
+              <text x="503" y="294" text-anchor="middle" font-size="10" fill="#7c2d12">洞掩码由 real_d==0 现算，直接快递给第 16 / 19 层</text>
+            </g>
+
+            <g id="svgNoSecretNotice" style="display:none;">
+              <rect x="320" y="238" width="366" height="56" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.8" stroke-dasharray="6 4"/>
+              <text x="503" y="263" text-anchor="middle" font-size="12" font-weight="700" fill="#64748b">原版 YOLO (E120) 没有这条暗道</text>
+              <text x="503" y="282" text-anchor="middle" font-size="10.5" fill="#94a3b8">既不喂生成深度，也不算黑洞掩码，4 张原图一路直走到底</text>
+            </g>
+
+            <g id="packetMain" style="display:none;">
+              <circle cx="92" cy="130" r="11" fill="#2563eb" stroke="#ffffff" stroke-width="2.5"/>
+              <text x="92" y="134" text-anchor="middle" font-size="9" font-weight="700" fill="#ffffff">4ch</text>
+            </g>
+            <g id="packetSecret" style="display:none;">
+              <circle cx="307" cy="176" r="11" fill="#ea580c" stroke="#ffffff" stroke-width="2.5"/>
+              <text x="307" y="180" text-anchor="middle" font-size="8.5" font-weight="700" fill="#ffffff">3小抄</text>
+            </g>
+          </svg>
+        </div>
+      </section>
+
+      <!-- STEP 2 -->
+      <section id="panel-2" class="step-panel hidden">
+        <div class="panel-head">
+          <div>
+            <h2>第 2 步（零件 ②）：64 张原件留在主路，旁路浓缩成 2 张 + 3 张深度小抄</h2>
+            <p class="subtext">把鼠标划过下面任意小格子（尤其是左下角黄框 K3 黑洞区），看同一像素上 5 张对齐图的值。</p>
+          </div>
+          <button type="button" id="btnJumpS8FromS2" class="btn-primary hidden">切回 S8 看完整 5 张图 →</button>
+        </div>
+
+        <div id="e120Step2Box" class="dashed-box hidden">
+          <span class="tag" style="background:#e2e8f0;color:#334155;margin-bottom:8px;">当前是原版 YOLO (E120) · 没有零件 ②</span>
+          <h3 style="font-size:16px;margin-bottom:8px;">原版第 16 层只有 64 张普通图像特征图，完全没有生成深度和黑洞掩码！</h3>
+          <p style="font-size:13px;color:#475569;max-width:640px;margin:0 auto;">原版只喂了 4 张输入图（RGB + 真实深度），第 16 层算完 64 张特征图后直接往下一层传，既不做浓缩，也没有暗道小抄。</p>
+        </div>
+
+        <div id="s8Step2Content">
+          <div class="five-grid" id="fiveMapsContainer"></div>
+          <div class="caption-bar" style="margin-top:14px;margin-bottom:0;">
+            <div>
+              <div style="font-size:11px;color:#94a3b8;">当前悬停像素位置</div>
+              <div style="font-size:14px;font-weight:700;" id="probeTitle">坐标 (列 x=2, 行 y=7) —— 手臂侧 K3 关键点（黑洞区！）</div>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;" class="mono" id="probeValues"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 3 -->
+      <section id="panel-3" class="step-panel hidden">
+        <div class="panel-head">
+          <div>
+            <h2>第 3 步（零件 ①）：点「▶ 播放横竖扫描动画」看懂怎么压条、怎么织出权重图</h2>
+            <p class="subtext">蓝线竖扫记上下坐标 Y，橙线横扫记左右坐标 X，最后十字交叉相乘把 2D 权重地图织出来。</p>
+          </div>
+          <div class="btn-group">
+            <button type="button" id="btnPlayScan" class="btn-primary">▶ 播放横竖扫描动画</button>
+            <button type="button" id="btnAttnNormal">对比：老式 SE 注意力（丢位置）</button>
+            <button type="button" id="btnAttnCA" class="mode-btn active">本文：坐标注意力 CA（保坐标）</button>
+          </div>
+        </div>
+
+        <div id="e120Step3Banner" class="notice-box hidden">提示：<strong>原版 YOLO (E120) 里没有这一步</strong>。下方演示的是 S8 外挂的零件 ①（Coordinate Attention）。</div>
+
+        <div class="caption-bar">
+          <div style="display:flex;align-items:center;"><span class="dot" style="background:#60a5fa;"></span><span id="scanCaption">点击「▶ 播放横竖扫描动画」，分 3 拍看懂竖扫 → 横扫 → 交叉相乘！</span></div>
+          <span class="mono" style="color:#fcd34d;font-size:12px;" id="scanFormulaLive">a_h[y] × a_w[x]</span>
+        </div>
+
+        <div class="ca-stage">
+          <div style="display:flex;flex-direction:column;align-items:center;">
+            <div style="font-size:12px;font-weight:700;margin-bottom:8px;">输入 u (5 张叠图)</div>
+            <div id="caInputGrid" class="cell-grid" style="grid-template-columns:repeat(10,1fr);"></div>
+            <div style="font-size:11px;color:#64748b;margin-top:8px;">蓝=手背 · 红=左下 K3 黑洞</div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;align-items:center;">
+            <div style="font-size:12px;font-weight:700;color:#1d4ed8;margin-bottom:8px;" id="caMidTitle">第 1 &amp; 2 拍：压成竖条 + 横条</div>
+            <div class="inner-card" style="width:100%;display:flex;flex-direction:column;align-items:center;gap:12px;">
+              <div style="display:flex;align-items:center;gap:16px;">
+                <div style="text-align:center;">
+                  <div style="font-size:11px;font-weight:700;color:#1d4ed8;margin-bottom:4px;">竖条 a_h (记Y)</div>
+                  <div id="stripH" style="display:flex;flex-direction:column;gap:2px;width:30px;margin:0 auto;padding:4px;background:#f1f5f9;border-radius:6px;"></div>
+                </div>
+                <div style="font-size:20px;font-weight:800;color:#94a3b8;">×</div>
+                <div style="text-align:center;">
+                  <div style="font-size:11px;font-weight:700;color:#c2410c;margin-bottom:4px;">横条 a_w (记X)</div>
+                  <div id="stripW" style="display:flex;flex-direction:row;gap:2px;height:30px;align-items:center;padding:4px;background:#f1f5f9;border-radius:6px;"></div>
+                </div>
+              </div>
+              <div style="font-size:11px;color:#64748b;text-align:center;" id="caStripNote">每行求平均得竖条，每列求平均得横条</div>
+            </div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;align-items:center;">
+            <div style="font-size:12px;font-weight:700;color:#047857;margin-bottom:8px;" id="caOutTitle">第 3 拍：竖条 × 横条 = 2D 权重地图</div>
+            <div style="position:relative;width:100%;max-width:175px;">
+              <div id="caOutputGrid" class="cell-grid" style="grid-template-columns:repeat(10,1fr);max-width:175px;"></div>
+              <div id="caK3Badge" style="position:absolute;left:-8px;bottom:14px;background:#e11d48;color:#fff;font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;">K3 精准锁定</div>
+            </div>
+            <div style="font-size:11.5px;color:#475569;margin-top:8px;text-align:center;" id="caOutDesc">每个格子 (x, y) = 竖条第 y 格 × 横条第 x 格</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 5: 微观算术与参数明账 -->
+      <section id="panel-5" class="step-panel hidden">
+        <div class="panel-head">
+          <div>
+            <h2>★ 微观算术动画：1×1 卷积配方复用 &amp; 64 对 64 一一相乘</h2>
+            <p class="subtext">彻底看清：每张配方只有 5 个数（不是 80 个，也不是 80×80），64 张配方产出 64 根条，最后 1 对 1 乘回主路。</p>
+          </div>
+          <div class="btn-group">
+            <button type="button" id="btnPlayMicro" class="btn-primary">▶ 播放 1×1 卷积配方动画</button>
+            <button type="button" id="btnPlayPair" class="btn-emerald">▶ 播放 64 对 64 相乘动画</button>
+          </div>
+        </div>
+
+        <div class="caption-bar">
+          <div style="display:flex;align-items:center;"><span class="dot" style="background:#fbbf24;"></span><span id="microCaption">点右上角按钮看动画：1 张配方消耗 5 个系数相加变 1 个数，并在 80 格上循环复用！</span></div>
+          <span class="mono" style="color:#fcd34d;font-size:12px;" id="microBadge">待机中</span>
+        </div>
+
+        <div class="micro-section">
+          <div style="font-size:13.5px;font-weight:700;color:#0f172a;">动画 A：矩阵乘法 (64×5) @ (5×80) = (64×80) —— 权重共享，配方不随 80 变大！</div>
+          <div class="micro-grid">
+            <div class="inner-card">
+              <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;margin-bottom:8px;">
+                <span>竖条原料（每行 5 个数）</span>
+                <span class="mono text-blue" id="curRowLabel">第 y=0 行</span>
+              </div>
+              <div id="microInputRows" style="display:flex;flex-direction:column;gap:4px;"></div>
+            </div>
+
+            <div class="inner-card" style="border:2px solid #2563eb;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                <span style="font-size:12px;font-weight:700;color:#1d4ed8;" id="recipeTitle">第 1 张配方（共 64 张）</span>
+                <span class="tag mono" style="background:#fef3c7;color:#92400e;" id="paramCounter">1 / 64</span>
+              </div>
+              <div class="mono" style="font-size:11.5px;background:#f8fafc;padding:10px;border-radius:8px;margin-bottom:8px;" id="recipeMath">
+                <div>w₁·a + w₂·b + w₃·c + w₄·d + w₅·e</div>
+                <div style="color:#1d4ed8;font-weight:700;margin-top:4px;">= 合并相加成 1 个数！</div>
+              </div>
+              <div style="font-size:11px;color:#065f46;background:#ecfdf5;border:1px solid #a7f3d0;padding:8px;border-radius:8px;">
+                整条 80 行<strong>共用同一套配方</strong>；实际代码拆成 5→16→64 两步，总新增 <strong>6,944 参数</strong>（P3: 2,352 + P4: 4,592）。
+              </div>
+            </div>
+
+            <div class="inner-card">
+              <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;margin-bottom:8px;">
+                <span>产出结果（64 根竖条）</span>
+                <span class="mono text-green">每张配方吐 1 根</span>
+              </div>
+              <div class="ch64-grid" id="microOutCols"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="micro-section" style="margin-bottom:0;">
+          <div style="font-size:13.5px;font-weight:700;color:#0f172a;">动画 B：主路 64 张原件 × 旁路 64 张打分表 = 1 对 1 结对子（绝对不是乘 64 遍！）</div>
+          <div class="pair-grid">
+            <div class="inner-card">
+              <div style="font-size:12px;font-weight:700;margin-bottom:8px;">主路原件 out（64 张）</div>
+              <div id="pairMainList" style="display:flex;flex-direction:column;gap:6px;"></div>
+            </div>
+            <div style="text-align:center;font-size:22px;font-weight:800;color:#94a3b8;">×</div>
+            <div class="inner-card">
+              <div style="font-size:12px;font-weight:700;color:#1d4ed8;margin-bottom:8px;">旁路打分表 scale（64 张）</div>
+              <div id="pairScaleList" style="display:flex;flex-direction:column;gap:6px;"></div>
+            </div>
+            <div style="text-align:center;font-size:22px;font-weight:800;color:#94a3b8;">=</div>
+            <div class="inner-card" style="border-color:#6ee7b7;">
+              <div style="font-size:12px;font-weight:700;color:#047857;margin-bottom:8px;">微调后输出（仍为 64 张）</div>
+              <div id="pairOutList" style="display:flex;flex-direction:column;gap:6px;"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 4 -->
+      <section id="panel-4" class="step-panel hidden">
+        <div class="panel-head">
+          <div>
+            <h2>第 4 步（零件 ③）：为什么必须把微调幅度锁死在 ±25%？</h2>
+            <p class="subtext">拖动滑块或点预设，对比 S8-full（稳健）与 S8-open（放开后误差恶化 +9.91%）。</p>
+          </div>
+          <div class="btn-group">
+            <button type="button" id="presetFull" class="btn-primary">本文 S8-full (限幅 0.25)</button>
+            <button type="button" id="presetOpen" class="btn-rose">翻车对照 S8-open (放开 1.0)</button>
+          </div>
+        </div>
+
+        <div id="e120Step4Banner" class="notice-box hidden">提示：<strong>原版 YOLO (E120) 没有零件 ③</strong>（特征图按 1.0× 原样通过）。</div>
+
+        <div class="two-col">
+          <div class="inner-card" style="background:#f8fafc;">
+            <div style="margin-bottom:16px;">
+              <div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;">
+                <span>最大允许幅度上限 (amp)</span>
+                <span class="mono text-blue" id="valAmp">0.25 (±25%)</span>
+              </div>
+              <input type="range" id="sliderAmp" min="0.1" max="1.0" step="0.05" value="0.25" class="slider-wrap" />
+            </div>
+            <div style="margin-bottom:16px;">
+              <div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;">
+                <span>可学习旋钮值 (alpha)</span>
+                <span class="mono text-blue" id="valAlpha">0.10</span>
+              </div>
+              <input type="range" id="sliderAlpha" min="0.0" max="1.5" step="0.05" value="0.10" class="slider-wrap" />
+            </div>
+            <div class="mono" style="background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;padding:12px;font-size:12px;">
+              scale = 1 + <strong class="text-blue" id="fAmp">0.25</strong> · tanh(<strong class="text-blue" id="fAlpha">0.10</strong>) · (a_h·a_w − 0.5) · 2
+            </div>
+          </div>
+
+          <div class="inner-card" style="display:flex;flex-direction:column;justify-content:space-between;gap:14px;">
+            <div>
+              <div style="font-size:12px;color:#64748b;font-weight:600;">当前对原版特征图的实际改动范围</div>
+              <div style="font-size:22px;font-weight:800;margin-top:4px;" id="scaleRangeText">0.975 ~ 1.025（±2.5%）</div>
+              <div style="font-size:12.5px;font-weight:600;margin-top:4px;" id="scaleVerdict">稳健微调区</div>
+            </div>
+            <div>
+              <div class="ruler">
+                <div class="ruler-mid"></div>
+                <div id="scaleBar" class="ruler-bar" style="left:48%;width:4%;background:#10b981;"></div>
+              </div>
+              <div class="mono" style="display:flex;justify-content:space-between;font-size:11px;color:#94a3b8;margin-top:4px;">
+                <span>0.0×</span><span>1.0× (原版不变)</span><span>2.0×</span>
+              </div>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:12px;">
+              <div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;padding:10px;">
+                <div style="font-weight:700;color:#065f46;">实测 S8-full (限幅 0.25)</div>
+                <div style="color:#047857;margin-top:2px;">NME: <strong>0.026263</strong> · K3: <strong>40.15 px</strong></div>
+              </div>
+              <div style="background:#fff1f2;border:1px solid #fecdd3;border-radius:10px;padding:10px;">
+                <div style="font-weight:700;color:#9f1239;">实测 S8-open (放开 1.0)</div>
+                <div style="color:#be123c;margin-top:2px;">NME: <strong>0.028866 (+9.91%)</strong> · K3: <strong>53.24 px</strong></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <footer class="footer-grid">
+      <div class="footer-card">
+        <div style="font-weight:700;color:#1d4ed8;margin-bottom:4px;">零件 ① · Coordinate Attention (CVPR 2021)</div>
+        竖条 + 横条双向池化保留 (X, Y) 空间位置感，避免普通注意力丢坐标。
+      </div>
+      <div class="footer-card">
+        <div style="font-weight:700;color:#b45309;margin-bottom:4px;">零件 ② · MagaConv 掩码感知 (AAAI 2025)</div>
+        显式输入真实深度、生成深度与洞掩码，让网络自主区分真值与补洞区域。
+      </div>
+      <div class="footer-card">
+        <div style="font-weight:700;color:#047857;margin-bottom:4px;">零件 ③ · LayerScale 有界缩放 (ICCV 2021)</div>
+        极小初值 + ±25% 有界残差微调，防止 146 张小样本下把预训练骨干训崩。
+      </div>
+    </footer>
+
+  </div>
+
+  <script>
+    (function () {
+      let currentMode = 's8', attnType = 'ca';
+      let flowTimer = null, scanTimer = null, microTimer = null, pairTimer = null;
+
+      const modeData = {
+        e120: {
+          name: '原版 YOLO26 (E120)', nme: '0.029586 (5-seed: 0.031661)', nmeClass: 'text-slate',
+          k3: '51.47 px (短板)', k3Class: 'text-amber', cost: '+0 参 · 534.9 FPS',
+          s1Desc: '原版 E120 只有 4 张输入图（无生成深度、无黑洞掩码、无暗道），第 16/19 层也没有调音台。', outK3: 'K3: 51.47px'
+        },
+        s8: {
+          name: '完整版 S8 (DH-CA)', nme: '0.026263 (5-seed: −10.03%)', nmeClass: 'text-green',
+          k3: '40.15 px (−22.0%)', k3Class: 'text-blue', cost: '+6,944 (+0.24%) · 495.0 FPS',
+          s1Desc: 'S8 大门 0 污染，同时走暗道把 [真实深度 + 生成深度 + 黑洞掩码] 送到第 16/19 层会合，5/5 种子全胜。', outK3: 'K3: 40.15px'
+        },
+        nogen: {
+          name: '拔掉生成深度 (S8-nogen)', nme: '0.033315 (+12.60%)', nmeClass: 'text-red',
+          k3: '63.44 px (恶化!)', k3Class: 'text-red', cost: '+6,944 参 · 257:10 惨败',
+          s1Desc: '拔掉暗道里那张「生成深度」（置零），2D RGB 和结构不变，误差却暴涨 26.9% —— 铁证生成深度有效！', outK3: 'K3: 63.44px'
+        }
+      };
+
+      const N = 10, gridData = [];
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        const isHand = (x >= 3 && x <= 7 && y >= 2 && y <= 7) || (x >= 1 && x <= 3 && y >= 5 && y <= 8);
+        const isFinger = (y >= 1 && y <= 3 && (x === 4 || x === 6));
+        const isHole = (x >= 1 && x <= 3 && y >= 6 && y <= 8);
+        const isK3 = (x === 2 && y === 7);
+        const featMean = isHand || isFinger ? +(0.58 + 0.18 * Math.sin(x + y)).toFixed(2) : +(0.12 + 0.05 * ((x + y) % 3)).toFixed(2);
+        const featMax = isHand || isFinger ? +(Math.min(0.98, featMean + 0.24)).toFixed(2) : +(featMean + 0.10).toFixed(2);
+        const genDepth = isHand || isFinger ? +(0.68 + 0.08 * (y / N)).toFixed(2) : 0.22;
+        const realDepth = isHole ? 0.00 : genDepth;
+        gridData.push({ x, y, isHand, isFinger, isHole, isK3, featMean, featMax, realDepth, genDepth, holeMask: isHole ? 1 : 0 });
+      }
+
+      const rowVals = Array(N).fill(0), colVals = Array(N).fill(0);
+      gridData.forEach(c => { const s = c.isHole ? 0.92 : (c.isHand || c.isFinger ? 0.72 : 0.20); rowVals[c.y] += s / N; colVals[c.x] += s / N; });
+      const normArr = arr => { const mn = Math.min(...arr), mx = Math.max(...arr); return arr.map(v => +(0.25 + 0.70 * ((v - mn) / (mx - mn || 1))).toFixed(2)); };
+      const ah = normArr(rowVals), aw = normArr(colVals);
+
+      function stopAllAnims() {
+        [flowTimer, scanTimer, microTimer, pairTimer].forEach(t => { if (t) clearInterval(t); });
+        flowTimer = scanTimer = microTimer = pairTimer = null;
+        document.getElementById('packetMain').style.display = 'none';
+        document.getElementById('packetSecret').style.display = 'none';
+      }
+
+      function updateModeUI() {
+        stopAllAnims();
+        const d = modeData[currentMode];
+        document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === currentMode));
+        document.getElementById('mName').textContent = d.name;
+        const mNme = document.getElementById('mNme'); mNme.textContent = d.nme; mNme.className = 'metric-val ' + d.nmeClass;
+        const mK3 = document.getElementById('mK3'); mK3.textContent = d.k3; mK3.className = 'metric-val ' + d.k3Class;
+        document.getElementById('mCost').textContent = d.cost;
+        document.getElementById('s1Desc').textContent = d.s1Desc;
+        document.getElementById('svgOutK3').textContent = d.outK3;
+
+        const secretPath = document.getElementById('svgSecretPath'), noSecretNotice = document.getElementById('svgNoSecretNotice');
+        const inputGen = document.getElementById('svgInputGen'), chCount = document.getElementById('svgChCount');
+        const p3Box = document.getElementById('svgP3Box'), p3Sub = document.getElementById('svgP3Sub');
+        const p3Desc1 = document.getElementById('svgP3Desc1'), p3Desc2 = document.getElementById('svgP3Desc2'), p3Param = document.getElementById('svgP3Param');
+        const genText = document.getElementById('svgGenText'), secretDetail = document.getElementById('svgSecretDetail'), secretLine = document.getElementById('svgSecretLine');
+
+        if (currentMode === 'e120') {
+          secretPath.style.display = 'none'; noSecretNotice.style.display = 'block'; inputGen.style.display = 'none';
+          chCount.textContent = '仅 4 张输入图'; p3Box.setAttribute('fill', '#f1f5f9'); p3Box.setAttribute('stroke', '#94a3b8');
+          p3Sub.textContent = '原版 C3k2（无调音台）'; p3Sub.setAttribute('fill', '#475569');
+          p3Desc1.textContent = '只算 64 张普通图像特征'; p3Desc2.textContent = '直接穿透，无深度小抄'; p3Param.textContent = '+0 参数';
+        } else if (currentMode === 's8') {
+          secretPath.style.display = 'block'; noSecretNotice.style.display = 'none'; inputGen.style.display = 'block';
+          chCount.textContent = '共 5 张输入图'; genText.textContent = '生成深度 fused_d (1张)';
+          p3Box.setAttribute('fill', '#eff6ff'); p3Box.setAttribute('stroke', '#2563eb');
+          p3Sub.textContent = '插入 DH-CA 小调音台'; p3Sub.setAttribute('fill', '#2563eb');
+          p3Desc1.textContent = '64张特征 + 3张深度小抄'; p3Desc2.textContent = '横竖扫描 + ±25% 限幅微调'; p3Param.textContent = '仅 +6,944 参数 (+0.24%)';
+          secretDetail.textContent = '[ 真实深度 real_d ，生成深度 fused_d ，现算洞掩码 mask ]'; secretLine.setAttribute('stroke', '#ea580c');
+        } else {
+          secretPath.style.display = 'block'; noSecretNotice.style.display = 'none'; inputGen.style.display = 'block';
+          chCount.textContent = '5 张（第5张已置零）'; genText.textContent = '生成深度 = 全 0 (已拔!)';
+          p3Box.setAttribute('fill', '#fef2f2'); p3Box.setAttribute('stroke', '#dc2626');
+          p3Sub.textContent = 'DH-CA（缺了生成深度）'; p3Sub.setAttribute('fill', '#dc2626');
+          p3Desc1.textContent = '洞里没有生成形状可参考'; p3Desc2.textContent = '反而被全 0 通道带偏'; p3Param.textContent = '误差暴涨 +26.9% (257:10 败)';
+          secretDetail.textContent = '[ 真实深度 real_d ，全 0 (生成深度已拔) ，现算洞掩码 mask ]'; secretLine.setAttribute('stroke', '#dc2626');
+        }
+
+        const isE120 = currentMode === 'e120';
+        document.getElementById('e120Step2Box').classList.toggle('hidden', !isE120);
+        document.getElementById('s8Step2Content').classList.toggle('hidden', isE120);
+        document.getElementById('btnJumpS8FromS2').classList.toggle('hidden', !isE120);
+        document.getElementById('e120Step3Banner').classList.toggle('hidden', !isE120);
+        document.getElementById('e120Step4Banner').classList.toggle('hidden', !isE120);
+        if (!isE120) { renderFiveMaps(); updateProbe(gridData.find(c => c.isK3)); }
+      }
+
+      function setStep(step) {
+        stopAllAnims();
+        document.querySelectorAll('.step-btn').forEach(b => b.classList.toggle('active', Number(b.dataset.step) === step));
+        document.querySelectorAll('.step-panel').forEach(p => p.classList.toggle('hidden', p.id !== `panel-${step}`));
+      }
+
+      function playFlowAnimation() {
+        stopAllAnims();
+        const pMain = document.getElementById('packetMain'), pSec = document.getElementById('packetSecret');
+        const cap = document.getElementById('flowCaption'), isE120 = currentMode === 'e120';
+        pMain.style.display = 'block';
+        let frame = 0, total = 90;
+        const setPos = (g, x, y) => { g.querySelector('circle').setAttribute('cx', x); g.querySelector('circle').setAttribute('cy', y); g.querySelector('text').setAttribute('x', x); g.querySelector('text').setAttribute('y', y + 3.5); };
+        flowTimer = setInterval(() => {
+          frame++; const t = frame / total;
+          if (t <= 0.25) {
+            setPos(pMain, 92 + (307 - 92) * (t / 0.25), 130);
+            cap.textContent = isE120 ? '【阶段 1/4】原版输入 4 张图进入第 0 层大门。' : '【阶段 1/4】5 张图来到第 0 层大门：前 4 张进大门，另分流 3 张深度小抄！';
+          } else if (t <= 0.65) {
+            const p = (t - 0.25) / 0.40; setPos(pMain, 307 + (696 - 307) * p, 130);
+            if (!isE120) {
+              pSec.style.display = 'block';
+              if (p < 0.22) setPos(pSec, 307, 176 + 92 * (p / 0.22));
+              else if (p < 0.80) setPos(pSec, 307 + (696 - 307) * ((p - 0.22) / 0.58), 268);
+              else setPos(pSec, 696, 268 - 78 * ((p - 0.80) / 0.20));
+              cap.textContent = '【阶段 2/4】主干提炼 64 张特征，暗道同步快递 3 张小抄直奔第 16 层！';
+            } else cap.textContent = '【阶段 2/4】原版 E120 一路直走主干（没有暗道）。';
+          } else if (t <= 0.85) {
+            setPos(pMain, 696, 130);
+            if (!isE120) { setPos(pSec, 696, 170); cap.textContent = '【阶段 3/4】在第 16/19 层会合！DH-CA 对 64 张特征做 ±25% 微调！'; }
+            else cap.textContent = '【阶段 3/4】原版直接穿过第 16/19 层。';
+          } else {
+            pSec.style.display = 'none'; setPos(pMain, 696 + (860 - 696) * ((t - 0.85) / 0.15), 130);
+            cap.textContent = isE120 ? '【完成】K3 误差 51.47 px。' : (currentMode === 's8' ? '【完成】K3 误差降到 40.15 px（−22%），5-seed 全胜！' : '【完成】拔掉生成深度后 K3 暴涨到 63.44 px！');
+          }
+          if (frame >= total) { clearInterval(flowTimer); flowTimer = null; }
+        }, 55);
+      }
+
+      function renderFiveMaps() {
+        const container = document.getElementById('fiveMapsContainer');
+        const maps = [
+          { title: '① 特征均值图', sub: '64层求平均', tag: '图像', bg: '#dbeafe', fg: '#1e40af', colorFn: c => `rgba(37,99,235,${0.15 + c.featMean * 0.85})` },
+          { title: '② 特征最大图', sub: '64层取最大', tag: '图像', bg: '#e0e7ff', fg: '#3730a3', colorFn: c => `rgba(79,70,229,${0.12 + c.featMax * 0.88})` },
+          { title: '③ 真实深度 real_d', sub: '左下有黑洞', tag: '真深度', bg: '#dcfce7', fg: '#166534', colorFn: c => c.isHole ? '#0f172a' : `rgba(16,185,129,${0.15 + c.realDepth * 0.85})` },
+          { title: '④ 生成深度 fused_d', sub: currentMode === 'nogen' ? '已拔掉！全0' : '无洞平滑形状', tag: currentMode === 'nogen' ? '置零!' : '补洞', bg: currentMode === 'nogen' ? '#ffe4e6' : '#fef3c7', fg: currentMode === 'nogen' ? '#9f1239' : '#92400e', colorFn: c => currentMode === 'nogen' ? '#1e293b' : `rgba(245,158,11,${0.18 + c.genDepth * 0.82})` },
+          { title: '⑤ 黑洞掩码 mask', sub: '0正常 / 1有洞', tag: '报警', bg: '#fee2e2', fg: '#991b1b', colorFn: c => c.holeMask ? '#ef4444' : '#f1f5f9' }
+        ];
+        container.innerHTML = '';
+        maps.forEach(m => {
+          const card = document.createElement('div'); card.className = 'map-card';
+          card.innerHTML = `<div style="width:100%;display:flex;justify-content:space-between;align-items:center;margin-bottom:2px;"><span style="font-size:12px;font-weight:700;">${m.title}</span><span class="tag" style="background:${m.bg};color:${m.fg};">${m.tag}</span></div><div style="width:100%;font-size:11px;color:#64748b;margin-bottom:8px;">${m.sub}</div>`;
+          const grid = document.createElement('div'); grid.className = 'cell-grid'; grid.style.gridTemplateColumns = `repeat(${N}, 1fr)`;
+          gridData.forEach(cell => {
+            const px = document.createElement('div'); px.className = 'pixel-cell'; px.style.background = m.colorFn(cell);
+            if (cell.isK3) px.style.boxShadow = 'inset 0 0 0 2px #facc15';
+            px.addEventListener('mouseenter', () => updateProbe(cell));
+            px.addEventListener('click', () => updateProbe(cell));
+            grid.appendChild(px);
+          });
+          card.appendChild(grid); container.appendChild(card);
+        });
+      }
+
+      function updateProbe(c) {
+        if (!c) return;
+        const region = c.isK3 ? '手臂侧 K3 关键点（黑洞区！）' : c.isHole ? '手臂侧深度黑洞区' : (c.isHand || c.isFinger) ? '手背/手指有效区' : '桌面背景区';
+        document.getElementById('probeTitle').textContent = `坐标 (列 x=${c.x}, 行 y=${c.y}) —— ${region}`;
+        const genVal = currentMode === 'nogen' ? '0.00(已拔)' : c.genDepth.toFixed(2);
+        document.getElementById('probeValues').innerHTML = `
+          <span class="tag" style="background:rgba(59,130,246,0.25);color:#bfdbfe;">均值:${c.featMean.toFixed(2)}</span>
+          <span class="tag" style="background:rgba(99,102,241,0.25);color:#c7d2fe;">最大:${c.featMax.toFixed(2)}</span>
+          <span class="tag" style="background:rgba(16,185,129,0.25);color:#a7f3d0;">真深:${c.realDepth.toFixed(2)}</span>
+          <span class="tag" style="background:rgba(245,158,11,0.25);color:#fde68a;">生深:${genVal}</span>
+          <span class="tag" style="background:${c.holeMask ? 'rgba(239,68,68,0.45)' : '#334155'};color:#fff;">洞:${c.holeMask}</span>
+        `;
+      }
+
+      function renderCAStatic() {
+        const inGrid = document.getElementById('caInputGrid'); inGrid.innerHTML = '';
+        gridData.forEach(c => { const d = document.createElement('div'); d.className = 'pixel-cell'; d.dataset.x = c.x; d.dataset.y = c.y; d.style.background = c.isHole ? '#ef4444' : (c.isHand || c.isFinger ? '#3b82f6' : '#e2e8f0'); inGrid.appendChild(d); });
+        const stripH = document.getElementById('stripH'), stripW = document.getElementById('stripW'), outGrid = document.getElementById('caOutputGrid'), badge = document.getElementById('caK3Badge');
+        if (attnType === 'ca') {
+          document.getElementById('btnAttnCA').className = 'mode-btn active'; document.getElementById('btnAttnNormal').className = '';
+          badge.classList.remove('hidden');
+          stripH.innerHTML = ah.map((v, y) => `<div data-hy="${y}" style="width:22px;height:10px;border-radius:2px;background:rgba(37,99,235,${v});"></div>`).join('');
+          stripW.innerHTML = aw.map((v, x) => `<div data-wx="${x}" style="height:22px;width:10px;border-radius:2px;background:rgba(234,88,12,${v});"></div>`).join('');
+          outGrid.innerHTML = '';
+          for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+            const cell = document.createElement('div'); cell.className = 'pixel-cell'; cell.dataset.ox = x; cell.dataset.oy = y;
+            cell.style.background = `rgba(16,185,129,${(0.12 + ah[y] * aw[x] * 0.88).toFixed(2)})`;
+            if (x === 2 && y === 7) cell.style.boxShadow = 'inset 0 0 0 2px #facc15';
+            outGrid.appendChild(cell);
+          }
+        } else {
+          document.getElementById('btnAttnNormal').className = 'mode-btn active'; document.getElementById('btnAttnCA').className = '';
+          badge.classList.add('hidden');
+          stripH.innerHTML = `<div style="width:24px;height:24px;border-radius:4px;background:#64748b;color:#fff;font-size:10px;display:flex;align-items:center;justify-content:center;font-weight:700;">0.51</div>`;
+          stripW.innerHTML = `<div style="font-size:11px;color:#64748b;padding:0 6px;">只剩 1 个标量</div>`;
+          outGrid.innerHTML = '';
+          for (let i = 0; i < N * N; i++) { const cell = document.createElement('div'); cell.className = 'pixel-cell'; cell.style.background = 'rgba(100,116,139,0.45)'; outGrid.appendChild(cell); }
+        }
+      }
+
+      function playScanAnimation() {
+        stopAllAnims(); attnType = 'ca'; renderCAStatic();
+        const inCells = Array.from(document.querySelectorAll('#caInputGrid .pixel-cell'));
+        const hBars = Array.from(document.querySelectorAll('#stripH > div'));
+        const wBars = Array.from(document.querySelectorAll('#stripW > div'));
+        const outCells = Array.from(document.querySelectorAll('#caOutputGrid .pixel-cell'));
+        const cap = document.getElementById('scanCaption'), fLive = document.getElementById('scanFormulaLive');
+        hBars.forEach(b => b.style.opacity = '0.12'); wBars.forEach(b => b.style.opacity = '0.12'); outCells.forEach(c => c.style.opacity = '0.08');
+        let tick = 0;
+        scanTimer = setInterval(() => {
+          inCells.forEach(c => c.classList.remove('scan-highlight-row', 'scan-highlight-col'));
+          hBars.forEach(b => b.style.outline = 'none'); wBars.forEach(b => b.style.outline = 'none'); outCells.forEach(c => c.classList.remove('scan-highlight-cross'));
+          if (tick < N) {
+            const y = tick; inCells.filter(c => Number(c.dataset.y) === y).forEach(c => c.classList.add('scan-highlight-row'));
+            hBars[y].style.opacity = '1'; hBars[y].style.outline = '2px solid #1d4ed8';
+            cap.textContent = `【第 1 拍 · 竖向扫描】第 ${y} 行求平均 → 填入竖条 a_h[${y}] = ${ah[y]}`; fLive.textContent = `a_h[${y}] = ${ah[y]}`;
+          } else if (tick < N * 2) {
+            const x = tick - N; inCells.filter(c => Number(c.dataset.x) === x).forEach(c => c.classList.add('scan-highlight-col'));
+            wBars[x].style.opacity = '1'; wBars[x].style.outline = '2px solid #c2410c';
+            cap.textContent = `【第 2 拍 · 横向扫描】第 ${x} 列求平均 → 填入横条 a_w[${x}] = ${aw[x]}`; fLive.textContent = `a_w[${x}] = ${aw[x]}`;
+          } else if (tick < N * 3) {
+            const y = tick - N * 2; hBars[y].style.outline = '2px solid #1d4ed8';
+            outCells.filter(c => Number(c.dataset.oy) === y).forEach(c => { c.style.opacity = '1'; if (y === 7 && Number(c.dataset.ox) === 2) c.classList.add('scan-highlight-cross'); });
+            cap.textContent = y === 7 ? `【第 3 拍 · 交叉相乘】重点！第 7 行 × 第 2 列交汇在 K3 黑洞区！` : `【第 3 拍 · 交叉相乘】竖条第 ${y} 格 × 横条 10 格 → 织出第 ${y} 行！`;
+            fLive.textContent = `a_h[${y}] × a_w[2] = ${(ah[y]*aw[2]).toFixed(2)}`;
+          } else { cap.textContent = '【扫描完成】竖条记上下、横条记左右，一相乘就把 2D 权重地图织出来了！'; clearInterval(scanTimer); scanTimer = null; }
+          tick++;
+        }, 250);
+      }
+
+      const sampleRows = [
+        { y: 0, vals: [0.12, 0.22, 0.22, 0.22, 0.00] }, { y: 1, vals: [0.58, 0.82, 0.68, 0.68, 0.00] },
+        { y: 2, vals: [0.65, 0.89, 0.70, 0.70, 0.00] }, { y: 3, vals: [0.62, 0.85, 0.00, 0.71, 1.00] },
+        { y: 4, vals: [0.54, 0.78, 0.00, 0.73, 1.00] }, { y: 5, vals: [0.15, 0.25, 0.22, 0.22, 0.00] }
+      ];
+
+      function initMicroStep5() {
+        document.getElementById('microInputRows').innerHTML = sampleRows.map(r => `
+          <div id="mrow-${r.y}" class="mono" style="display:flex;justify-content:space-between;align-items:center;padding:4px 8px;border:1px solid #e2e8f0;border-radius:6px;background:#f8fafc;font-size:11px;">
+            <strong style="color:#475569;">y=${r.y}</strong>
+            <div style="display:flex;gap:4px;">${r.vals.map(v => `<span style="background:#fff;border:1px solid #e2e8f0;padding:1px 4px;border-radius:4px;">${v.toFixed(2)}</span>`).join('')}</div>
+          </div>
+        `).join('');
+        document.getElementById('microOutCols').innerHTML = Array.from({ length: 64 }, (_, i) => `<div id="mch-${i}" class="ch-pill">${i + 1}</div>`).join('');
+
+        const pairs = [
+          { ch: 1, name: '第 1 张（手指边缘）', orig: '5.20', scale: '1.02', out: '5.30' },
+          { ch: 2, name: '第 2 张（皮肤纹理）', orig: '3.10', scale: '0.98', out: '3.04' },
+          { ch: 3, name: '第 3 张（K3 洞区）', orig: '5.80', scale: '1.03', out: '5.97' },
+          { ch: 64, name: '第 64 张（手腕轮廓）', orig: '4.40', scale: '1.01', out: '4.44' }
+        ];
+        document.getElementById('pairMainList').innerHTML = pairs.map((p, i) => `<div id="pm-${i}" style="padding:8px;border:1px solid #e2e8f0;border-radius:8px;background:#f8fafc;font-size:12px;display:flex;justify-content:space-between;"><span>${p.name}</span><strong class="mono">${p.orig}</strong></div>`).join('');
+        document.getElementById('pairScaleList').innerHTML = pairs.map((p, i) => `<div id="ps-${i}" style="padding:8px;border:1px solid #bfdbfe;border-radius:8px;background:#eff6ff;font-size:12px;display:flex;justify-content:space-between;color:#1e40af;"><span>打分表 #${p.ch}</span><strong class="mono">× ${p.scale}</strong></div>`).join('');
+        document.getElementById('pairOutList').innerHTML = pairs.map((p, i) => `<div id="po-${i}" style="padding:8px;border:1px solid #a7f3d0;border-radius:8px;background:#ecfdf5;font-size:12px;display:flex;justify-content:space-between;color:#065f46;opacity:0.35;"><span>微调后 #${p.ch}</span><strong class="mono">= ${p.out}</strong></div>`).join('');
+      }
+
+      function playMicroAnimation() {
+        stopAllAnims(); initMicroStep5();
+        const cap = document.getElementById('microCaption'), badge = document.getElementById('microBadge');
+        const rTitle = document.getElementById('recipeTitle'), pCounter = document.getElementById('paramCounter');
+        const rMath = document.getElementById('recipeMath'), rowLabel = document.getElementById('curRowLabel');
+        let step = 0;
+        microTimer = setInterval(() => {
+          document.querySelectorAll('#microInputRows > div').forEach(el => el.classList.remove('glow-box'));
+          if (step < 6) {
+            const r = sampleRows[step]; document.getElementById(`mrow-${r.y}`).classList.add('glow-box');
+            rowLabel.textContent = `当前第 y=${r.y} 行`; rTitle.textContent = '第 1 张配方（正在整条复用！）'; pCounter.textContent = '共用这 5 个数';
+            const sumVal = (r.vals[0]*0.3 + r.vals[1]*0.2 + r.vals[2]*0.1 + r.vals[3]*0.3 + r.vals[4]*0.2).toFixed(2);
+            rMath.innerHTML = `<div>${r.vals[0].toFixed(2)}×w₁ + ${r.vals[1].toFixed(2)}×w₂ + ${r.vals[2].toFixed(2)}×w₃ + ${r.vals[3].toFixed(2)}×w₄ + ${r.vals[4].toFixed(2)}×w₅</div><div style="color:#1d4ed8;font-weight:700;margin-top:4px;">= 相加合并成 1 个数：${sumVal}</div>`;
+            const c0 = document.getElementById('mch-0'); c0.style.background = '#2563eb'; c0.style.color = '#fff';
+            badge.textContent = `权重共享：y=${r.y}`; cap.textContent = `【第 1 幕 · 权重共享】第 y=${r.y} 行 5 个数进同一套配方，相加吐出 1 个数！所以配方永远只有 5 个数，跟 80 无关！`;
+          } else if (step < 22) {
+            const batch = step - 6; document.getElementById('mrow-3').classList.add('glow-box');
+            const chStart = batch * 4 + 1, chEnd = Math.min(64, (batch + 1) * 4);
+            rTitle.textContent = `切换第 ${chStart}~${chEnd} 张配方`; pCounter.textContent = `${chEnd} / 64`;
+            rMath.innerHTML = `<div>换一套新系数，再把 5 个数加起来</div><div style="color:#047857;font-weight:700;margin-top:4px;">每张配方吐 1 根 → 64 张配方刚好吐出 64 根！</div>`;
+            for (let k = batch * 4; k < chEnd; k++) { const el = document.getElementById(`mch-${k}`); el.style.background = '#059669'; el.style.color = '#fff'; }
+            badge.textContent = `产出 ${chEnd}/64 根`; cap.textContent = `【第 2 幕】每张配方消耗 5 个系数但只吐出 1 根条 → 64 张配方刚好吐出 64 根竖条！`;
+          } else {
+            badge.textContent = '64 根算完'; cap.textContent = '【完成】64 根竖条 × 64 根横条 → 织出 64 张打分图！点绿色按钮看 64 对 64 相乘！';
+            clearInterval(microTimer); microTimer = null;
+          }
+          step++;
+        }, 420);
+      }
+
+      function playPairAnimation() {
+        stopAllAnims(); initMicroStep5();
+        const cap = document.getElementById('microCaption'), badge = document.getElementById('microBadge');
+        const labels = ['第 1 张（手指边缘）', '第 2 张（皮肤纹理）', '第 3 张（K3 洞区）', '第 64 张（手腕轮廓）'];
+        let idx = 0;
+        pairTimer = setInterval(() => {
+          [0, 1, 2, 3].forEach(i => { document.getElementById(`pm-${i}`).classList.remove('glow-box'); document.getElementById(`ps-${i}`).classList.remove('glow-box'); });
+          if (idx < 4) {
+            document.getElementById(`pm-${idx}`).classList.add('glow-box'); document.getElementById(`ps-${idx}`).classList.add('glow-box');
+            const outEl = document.getElementById(`po-${idx}`); outEl.style.opacity = '1'; outEl.classList.add('glow-box');
+            badge.textContent = `1对1 结对 #${idx === 3 ? 64 : idx + 1}`;
+            cap.textContent = `【1 对 1 相乘】主路「${labels[idx]}」只乘以旁路对应的那 1 张打分表！绝对不是乘 64 遍！`; idx++;
+          } else { badge.textContent = '64 张更新完毕'; cap.textContent = '【完成】64 张主路原件微调完毕，无缝送进 YOLO 下一层！'; clearInterval(pairTimer); pairTimer = null; }
+        }, 700);
+      }
+
+      function updateScaleCalc() {
+        const amp = parseFloat(document.getElementById('sliderAmp').value), alpha = parseFloat(document.getElementById('sliderAlpha').value);
+        const delta = amp * Math.tanh(alpha), lo = Math.max(0, 1 - delta), hi = Math.min(2, 1 + delta), pct = (delta * 100).toFixed(1);
+        document.getElementById('valAmp').textContent = `${amp.toFixed(2)} (±${Math.round(amp * 100)}%)`;
+        document.getElementById('valAlpha').textContent = alpha.toFixed(2);
+        document.getElementById('fAmp').textContent = amp.toFixed(2); document.getElementById('fAlpha').textContent = alpha.toFixed(2);
+        document.getElementById('scaleRangeText').textContent = `${lo.toFixed(3)} ~ ${hi.toFixed(3)}（±${pct}%）`;
+        const bar = document.getElementById('scaleBar'); bar.style.left = `${(lo / 2) * 100}%`; bar.style.width = `${Math.max(1.5, ((hi - lo) / 2) * 100)}%`;
+        const verdict = document.getElementById('scaleVerdict');
+        if (delta <= 0.12) { bar.style.background = '#10b981'; verdict.textContent = '稳健微调区（类似 S8-full）：温和注入深度先验，146 张小样本不破坏原版预训练特征。'; verdict.style.color = '#047857'; }
+        else if (delta <= 0.30) { bar.style.background = '#f59e0b'; verdict.textContent = '较大波动区（类似 S8-open 实测）：放开幅度后小样本过拟合，NME 恶化 +9.91%。'; verdict.style.color = '#b45309'; }
+        else { bar.style.background = '#f43f5e'; verdict.textContent = '高危失稳区：原版特征图剧烈变形，小样本极易训崩。'; verdict.style.color = '#be123c'; }
+      }
+
+      document.querySelectorAll('.mode-btn').forEach(btn => btn.addEventListener('click', () => { currentMode = btn.dataset.mode; updateModeUI(); }));
+      document.querySelectorAll('.step-btn').forEach(btn => btn.addEventListener('click', () => setStep(Number(btn.dataset.step))));
+      document.getElementById('btnJumpS8FromS2').addEventListener('click', () => { currentMode = 's8'; updateModeUI(); });
+      document.getElementById('btnPlayFlow').addEventListener('click', playFlowAnimation);
+      document.getElementById('btnPlayScan').addEventListener('click', playScanAnimation);
+      document.getElementById('btnPlayMicro').addEventListener('click', playMicroAnimation);
+      document.getElementById('btnPlayPair').addEventListener('click', playPairAnimation);
+      document.getElementById('btnAttnCA').addEventListener('click', () => { stopAllAnims(); attnType = 'ca'; renderCAStatic(); });
+      document.getElementById('btnAttnNormal').addEventListener('click', () => { stopAllAnims(); attnType = 'normal'; renderCAStatic(); });
+      document.getElementById('sliderAmp').addEventListener('input', updateScaleCalc);
+      document.getElementById('sliderAlpha').addEventListener('input', updateScaleCalc);
+      document.getElementById('presetFull').addEventListener('click', () => { document.getElementById('sliderAmp').value = '0.25'; document.getElementById('sliderAlpha').value = '0.10'; updateScaleCalc(); });
+      document.getElementById('presetOpen').addEventListener('click', () => { document.getElementById('sliderAmp').value = '1.00'; document.getElementById('sliderAlpha').value = '0.25'; updateScaleCalc(); });
+
+      updateModeUI(); renderCAStatic(); initMicroStep5(); updateScaleCalc();
+    })();
+  </script>
+</body>
+</html>
