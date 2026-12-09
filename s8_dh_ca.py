@@ -151,7 +151,9 @@ class CleanStemCacheWrapper(nn.Module):
             # 消融 B：结构与调制全部保留，只是让先验里的生成深度那一路全零 ——
             # 网络从此看不到 hand_r2_fuse，只剩真实深度与洞掩码。
             fused_d = torch.zeros_like(fused_d)
-        hole_mask = (real_d == 0).float()
+        # 洞掩码跟着输入 dtype 走：写死 .float() 会让 FP16 推理时先验变 float32，
+        # 撞上 conv_shared 的半精度权重报 "Input type Float and weight type Half"
+        hole_mask = (real_d == 0).to(real_d.dtype)
         # 三通道先验只挂在属性上，Stem 一个像素都不碰它
         self._depth_prior = torch.cat([real_d, fused_d, hole_mask], dim=1)
         return self.base(rgb_real)

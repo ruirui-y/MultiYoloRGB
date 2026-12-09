@@ -25,6 +25,7 @@ DOC_FILES = [
     DOCS / "归档-第一轮" / "06-阶段A-深度融合.md",
     DOCS / "归档-第一轮" / "07-阶段B-C-计划.md",
     DOCS / "00-约定与基准线.md",
+    DOCS / "00-一页看懂全实验.md",
     DOCS / "01-数据集篇-第4通道怎么造.md",
     DOCS / "02-模型缝合篇.md",
 ]
@@ -48,6 +49,17 @@ NME_COLUMNS = (
     "tanh_alpha_mean", "tanh_alpha_min", "tanh_alpha_max", "tanh_alpha_absmax", "amp",
     *(f"k{i}_px_e120" for i in range(7)),
     *(f"k{i}_px_s8" for i in range(7)),
+    # 第 7 轮加的：定性对比选图表（qualitative_picks.csv）、
+    # 注意力热力图统计（s8_attn_heatmap_stats.csv）、推理速度表（fps_bench.csv）
+    "e120_nme", "s8_nme", "hole_pct", "nme_gain_pct",
+    "e120_k3_px", "s8_k3_px", "k3_gain_px", "k3_gain_pct",
+    "l16_gate_mean", "l16_gate_std", "l16_gate_min", "l16_gate_max",
+    "l16_mean_in_hole", "l16_mean_out_hole", "l16_ratio_in_out",
+    "l19_gate_mean", "l19_gate_std", "l19_gate_min", "l19_gate_max",
+    "l19_mean_in_hole", "l19_mean_out_hole", "l19_ratio_in_out",
+    "mean_ms", "std_ms", "min_ms", "max_ms", "fps",
+    "graph_mean_ms", "graph_std_ms", "graph_min_ms", "graph_max_ms", "graph_fps",
+    "delta_pct_vs_e120", "graph_delta_pct_vs_e120",
 )
 SKIP_LINE_HINTS = ("python", ".venv", "clip(", "http", "runs/", "train_weight/",
                    "相关系数", "秩相关", "Spearman", "Pearson", "R²",
