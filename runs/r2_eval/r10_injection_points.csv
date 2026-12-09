@@ -1,0 +1,4 @@
+﻿backbone,weights,total_layers,head_f,p3_layer,p3_ch,p3_size,p4_layer,p4_ch,p4_size,stem_in_ch,params
+v8,yolov8n-pose_4ch.pt,23,15 18 21,15,64,80x80,18,128,40x40,4,3295614
+v11,yolo11n-pose_4ch.pt,24,16 19 22,16,64,80x80,19,128,40x40,4,2908651
+v26,yolo26n-pose_4ch.pt,24,16 19 22,16,64,80x80,19,128,40x40,4,3679608

@@ -60,6 +60,13 @@ NME_COLUMNS = (
     "mean_ms", "std_ms", "min_ms", "max_ms", "fps",
     "graph_mean_ms", "graph_std_ms", "graph_min_ms", "graph_max_ms", "graph_fps",
     "delta_pct_vs_e120", "graph_delta_pct_vs_e120",
+    # 第 10 轮加的：三代并排表（runs/r2_eval/r10_three_gen.csv）、
+    # 逐关键点表（r10_keypoints.csv，列名带 _mean / _median 后缀）
+    "nme_base_mean", "nme_base_std", "nme_s8_mean", "nme_s8_std",
+    *(f"k{i}_px_e120_mean" for i in range(7)),
+    *(f"k{i}_px_s8_mean" for i in range(7)),
+    *(f"k{i}_px_e120_median" for i in range(7)),
+    *(f"k{i}_px_s8_median" for i in range(7)),
 )
 SKIP_LINE_HINTS = ("python", ".venv", "clip(", "http", "runs/", "train_weight/",
                    "相关系数", "秩相关", "Spearman", "Pearson", "R²",

@@ -171,7 +171,13 @@ class DepthHoleCoordAttnWrapper(nn.Module):
     mid = max(16, feat_ch // reduction)，reduction 默认 8。
     """
 
-    def __init__(self, base, stem_module, feat_ch, reduction=8, mode="full"):
+    def __init__(self, base, stem_module, feat_ch, reduction=8, mode="full",
+                 alpha_init=None, amp=None):
+        """alpha_init / amp 默认 None = 按 mode 取老口径（full 是 0.1 / 0.25）。
+
+        第 10 轮跨骨干复用要按实验指令把 alpha 初值设成 0.0（模块起点即恒等），
+        所以开两个显式开关；不传时逐位保持第 4~6 轮的行为。
+        """
         super().__init__()
         self.base = base
         self._stem_box = [stem_module]        # 普通 list：deepcopy 后仍指向同一个 stem
@@ -191,8 +197,10 @@ class DepthHoleCoordAttnWrapper(nn.Module):
         self.conv_w = nn.Conv2d(mid, feat_ch, kernel_size=1)
         # 有界门控强度：full/id/nogen 用 scale = 1 + 0.25·tanh(alpha)·(a_h·a_w − 0.5)·2 ∈ [0.75, 1.25]
         # open 消融把幅度放开到 1.0（alpha 初值 0.25）→ 初始约 ±24%，最大可学到 ±100%
-        self.s8_amp = 1.0 if mode == "open" else 0.25
-        init_alpha = 0.25 if mode == "open" else 0.1
+        # amp / alpha_init 显式传入时以传入值为准（第 10 轮跨骨干用 alpha_init=0.0）
+        self.s8_amp = (1.0 if mode == "open" else 0.25) if amp is None else float(amp)
+        init_alpha = (0.25 if mode == "open" else 0.1) if alpha_init is None else float(alpha_init)
+        self.alpha_init_used = init_alpha
         self.alpha = nn.Parameter(torch.full((1, feat_ch, 1, 1), init_alpha))
 
         # 注意：这里不用 zeros_ 初始化 conv_h/conv_w。
@@ -261,8 +269,12 @@ def _in_channels(layer):
     raise AttributeError(f"取不到 {type(layer).__name__} 的输入通道")
 
 
-def apply_s8(model, reduction=8, mode="full"):
-    """在已加载预训练权重的模型上挂 S8，返回说明。model 是 DetectionModel。"""
+def apply_s8(model, reduction=8, mode="full", inject_layers=(16, 19), alpha_init=None, amp=None):
+    """在已加载预训练权重的模型上挂 S8，返回说明。model 是 DetectionModel。
+
+    inject_layers 默认 (16, 19) = YOLO26-pose 的 P3/P4；第 10 轮跨骨干由
+    s8_generic.apply_s8_generic 动态解析后传进来，本函数本身不认识骨干型号。
+    """
     if mode not in VALID_MODES:
         raise ValueError(f"未知模式 {mode!r}，只能是 {VALID_MODES}")
     layers = model.model
@@ -278,10 +290,16 @@ def apply_s8(model, reduction=8, mode="full"):
     # 普通 list 引用：deepcopy 时保持与 model[0] 同一对象，且不重复计入参数
     stem_box = [stem]
     attached = []
-    for idx in (16, 19):
+    for idx in inject_layers:
         base = layers[idx]
         feat_ch = _out_channels(base)
-        wrapped = DepthHoleCoordAttnWrapper(base, stem, feat_ch, reduction=reduction, mode=mode)
+        wrapped = DepthHoleCoordAttnWrapper(base, stem, feat_ch, reduction=reduction, mode=mode,
+                                            alpha_init=alpha_init, amp=amp)
+        # 新卷积默认建在 CPU；若调用方已经把模型搬到 GPU（单元测试/只读体检会这么干），
+        # 必须跟着被包的那一层走，否则前向报
+        # "Input type (torch.cuda.FloatTensor) and weight type (torch.FloatTensor)"
+        ref = next(base.parameters())
+        wrapped.to(device=ref.device, dtype=ref.dtype)
         for attr in ("i", "f", "type", "np"):
             if hasattr(base, attr):
                 setattr(wrapped, attr, getattr(base, attr))
@@ -297,11 +315,15 @@ def apply_s8(model, reduction=8, mode="full"):
         "before_params": before,
         "attached": attached,
         "reduction": reduction,
+        "alpha_init": attached and layers[inject_layers[0]].alpha_init_used,
+        "amp": attached and layers[inject_layers[0]].s8_amp,
     }
 
 
-def mode_selfcheck(model, mode="full", verbose=True):
+def mode_selfcheck(model, mode="full", verbose=True, p3_idx=16):
     """开跑前的 1 秒自检：用假图直接验消融开关有没有生效，不通过就抛异常。
+
+    p3_idx 是要检查的那一层（默认 16 = YOLO26 的 P3；跨骨干时由调用方传真实层号）。
 
     三种模式各验一条最关键的断言（都在 CPU 上、只用两层，耗时约 1 秒）：
         full  —— 先验第 2 路必须等于输入的第 5 路（生成深度真的进来了）
@@ -311,7 +333,7 @@ def mode_selfcheck(model, mode="full", verbose=True):
     """
     impl = model if hasattr(model, "model") else model
     layer0 = impl.model[0]
-    layer16 = impl.model[16]
+    layer16 = impl.model[p3_idx]
 
     fake = torch.zeros(1, 5, 64, 64)
     fake[:, 3] = 120.0          # 真实深度：非零
@@ -365,16 +387,18 @@ def mode_selfcheck(model, mode="full", verbose=True):
     return True
 
 
-def make_trainer(reduction=8, mode="full"):
+def make_trainer(reduction=8, mode="full", alpha_init=None, amp=None):
     """绑定到 S8 的 PoseTrainer：get_model 挂结构，build_dataset 注 5 通道加载。
 
-    mode: full（原逻辑）/ id（关掉调制）/ nogen（先验里生成深度置零）。
+    mode: full（原逻辑）/ id（关掉调制）/ nogen（先验里生成深度置零）/ open（幅度放开）。
+    alpha_init / amp: 只在显式传值时覆盖，默认 None = 按 mode 的老口径。
     """
 
     class S8PoseTrainer(PoseTrainer):
         def get_model(self, cfg=None, weights=None, verbose=True):
             model = super().get_model(cfg=cfg, weights=weights, verbose=verbose)
-            info = apply_s8(model, reduction=reduction, mode=mode)
+            info = apply_s8(model, reduction=reduction, mode=mode,
+                            alpha_init=alpha_init, amp=amp)
             detail = ", ".join(f"层{a['layer']} feat_ch={a['feat_ch']} mid={a['mid']}"
                                for a in info["attached"])
             print(f"[s8] DH-CA 挂载完成（mode={info['mode']}）：新增参数 {info['added_params']:,}，"

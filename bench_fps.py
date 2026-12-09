@@ -114,23 +114,37 @@ def main() -> None:
                     help="CUDA Graph 口径跑几轮（每轮 iters 次回放），取轮间中位数")
     ap.add_argument("--weights-e120", default=None)
     ap.add_argument("--weights-s8", default=None)
+    ap.add_argument("--pairs", default=None,
+                    help="自定义对比组，格式 标签|权重路径|通道数，多组用逗号分隔；"
+                         "不给就沿用第 7 轮的 E120 vs S8-full（YOLO26）。"
+                         "分隔符用 | 不用 :，否则 Windows 的 H:\\ 会被当成字段分隔")
+    ap.add_argument("--precisions", default="fp32,fp16",
+                    help="只测哪些精度，逗号分隔（第 10 轮只要 fp32）")
     ap.add_argument("--out", default=str(OUT_CSV))
     args = ap.parse_args()
 
     if not torch.cuda.is_available():
         raise RuntimeError("没有 CUDA，测不出有意义的 FPS")
-    we = Path(args.weights_e120) if args.weights_e120 else TRAIN_ROOT / f"e120_26_s{args.seed}" / "weights" / "best.pt"
-    ws = Path(args.weights_s8) if args.weights_s8 else TRAIN_ROOT / f"s8_dhca_26_s{args.seed}" / "weights" / "best.pt"
-    for p in (we, ws):
+    if args.pairs:
+        specs = []
+        for item in args.pairs.split(","):
+            label, path, ch = item.rsplit("|", 2)
+            specs.append((label, Path(path), int(ch)))
+    else:
+        we = Path(args.weights_e120) if args.weights_e120 else TRAIN_ROOT / f"e120_26_s{args.seed}" / "weights" / "best.pt"
+        ws = Path(args.weights_s8) if args.weights_s8 else TRAIN_ROOT / f"s8_dhca_26_s{args.seed}" / "weights" / "best.pt"
+        specs = [("E120 (4 通道基线)", we, 4), ("S8-full (DH-CA, 5 通道)", ws, 5)]
+    for _, p, _ in specs:
         if not p.exists():
             raise FileNotFoundError(f"权重不存在: {p}")
+    precisions = tuple(x.strip() for x in args.precisions.split(",") if x.strip())
 
     print(f"GPU = {torch.cuda.get_device_name(0)} ｜ torch {torch.__version__} ｜ "
           f"warmup {args.warmup} + iters {args.iters} ｜ batch=1 ｜ imgsz={args.imgsz}")
     rows: list[dict] = []
-    for tag, weights, ch in (("E120 (4 通道基线)", we, 4), ("S8-full (DH-CA, 5 通道)", ws, 5)):
+    for tag, weights, ch in specs:
         net, x32 = build_net(weights, ch, args.imgsz)
-        for precision in ("fp32", "fp16"):
+        for precision in precisions:
             net = net.half() if precision == "fp16" else net.float()
             x = x32.half() if precision == "fp16" else x32
             row = {"model": tag, "weights": weights.name, "precision": precision,
@@ -168,13 +182,14 @@ def main() -> None:
                 print(f"  {tag} {precision} B 口径失败 -> {type(exc).__name__}: {exc}")
             rows.append(row)
 
-    # 相对增量：同一精度下 S8 相对 E120（两种口径各算一列）
-    for precision in ("fp32", "fp16"):
-        base = next((r for r in rows if r["precision"] == precision and r["model"].startswith("E120")), None)
+    # 相对增量：同一精度下，每组相对"基线组"（标签里含 E120 的第一组，没有就取第一组）
+    base_label = next((s[0] for s in specs if "E120" in s[0]), specs[0][0])
+    for precision in precisions:
+        base = next((r for r in rows if r["precision"] == precision and r["model"] == base_label), None)
         if not base:
             continue
         for r in rows:
-            if r["precision"] != precision or r["model"].startswith("E120"):
+            if r["precision"] != precision or r["model"] == base_label:
                 continue
             if base["mean_ms"] and r["mean_ms"]:
                 r["delta_pct_vs_e120"] = round((r["mean_ms"] - base["mean_ms"]) / base["mean_ms"] * 100.0, 2)

@@ -60,6 +60,7 @@ while _SIBLING_NORM in [os.path.normcase(os.path.abspath(p)) for p in sys.path i
 
 # 关键：让 pickle 能找到 CleanStemCacheWrapper / DepthHoleCoordAttnWrapper
 import s8_dh_ca  # noqa: E402,F401
+import s8_generic  # noqa: E402,F401  # 第 10 轮：v8/v11 的 S8 权重也走这个评测口
 
 from ultralytics import YOLO  # noqa: E402
 

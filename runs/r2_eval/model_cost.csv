@@ -1,11 +1,15 @@
-﻿group,run_dir,channels,params,params_delta,gflops_train,gflops_eval,gflops_delta_pct,note
-D0,base_26_s0,4,2914908,0,7.08,7.07,0.0,原生 npy，无结构手术
-E120,e120_26_s0,4,2914908,0,7.08,7.07,0.0,同上，patience 拉到 120
-E120_C5,e120_c5_26_s0,4,2914908,0,7.08,7.07,0.0,换 C5 融合数据，结构不变
-S5,s5_26_s0,4,2914912,4,7.08,7.07,0.0,第 0 层前套 4 通道缩放 DepthScale
-S6,s6_26_s0,4,2915085,177,7.11,7.1,0.4,第 0 层输出 + DepthGateConv 零门控支路
-S7,s7_hmadf_26_s0,5,2993213,78305,7.91,7.89,11.6,HMAStemWrapper + 层 16/19 DepthMaskFusionWrapper
-S8-full,s8_dhca_26_s0,5,2921852,6944,7.09,7.07,0.0,CleanStemCacheWrapper + 层 16/19 DH-CA
-S8-id,s8_id_26_s0,5,2921852,6944,7.08,7.07,0.0,同上，但 scale 恒 1（调制关掉）
-S8-nogen,s8_nogen_26_s0,5,2921852,6944,7.09,7.07,0.0,同上，但先验里生成深度置零
-S8-open,s8_open_26_s0,5,2921852,6944,7.09,7.07,0.0,同上，但幅度上限 0.25 → 1.0（alpha 初值 0.25）
+﻿group,backbone,run_dir,channels,params,params_delta,gflops_train,gflops_eval,gflops_delta_pct,note
+D0,v26,base_26_s0,4,2914908,0,7.08,7.07,0.0,原生 npy，无结构手术
+E120,v26,e120_26_s0,4,2914908,0,7.08,7.07,0.0,同上，patience 拉到 120
+E120_C5,v26,e120_c5_26_s0,4,2914908,0,7.08,7.07,0.0,换 C5 融合数据，结构不变
+S5,v26,s5_26_s0,4,2914912,4,7.08,7.07,0.0,第 0 层前套 4 通道缩放 DepthScale
+S6,v26,s6_26_s0,4,2915085,177,7.11,7.1,0.4,第 0 层输出 + DepthGateConv 零门控支路
+S7,v26,s7_hmadf_26_s0,5,2993213,78305,7.91,7.89,11.6,HMAStemWrapper + 层 16/19 DepthMaskFusionWrapper
+S8-full,v26,s8_dhca_26_s0,5,2921852,6944,7.09,7.07,0.0,CleanStemCacheWrapper + 层 16/19 DH-CA
+S8-id,v26,s8_id_26_s0,5,2921852,6944,7.08,7.07,0.0,同上，但 scale 恒 1（调制关掉）
+S8-nogen,v26,s8_nogen_26_s0,5,2921852,6944,7.09,7.07,0.0,同上，但先验里生成深度置零
+S8-open,v26,s8_open_26_s0,5,2921852,6944,7.09,7.07,0.0,同上，但幅度上限 0.25 → 1.0（alpha 初值 0.25）
+v8_E120,v8,r10_v8_e120_s0,4,3109404,0,8.46,8.46,0.0,第 10 轮：YOLOv8n-pose 4 通道基线
+v8_S8,v8,r10_v8_s8_s0,5,3116348,6944,8.46,8.46,0.0,第 10 轮：YOLOv8n-pose + DH-CA（层 15/18）
+v11_E120,v11,r10_v11_e120_s0,4,2703244,0,6.81,6.81,0.0,第 10 轮：YOLO11n-pose 4 通道基线
+v11_S8,v11,r10_v11_s8_s0,5,2710188,6944,6.81,6.81,0.0,第 10 轮：YOLO11n-pose + DH-CA（层 16/19）
