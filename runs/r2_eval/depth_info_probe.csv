@@ -1,0 +1,15 @@
+﻿group,metric,value_channel,value_mm
+inside,mean,171.4,1603.1
+inside,median,168.0,1593.1
+inside,p5,88.0,1356.9
+inside,p95,241.0,1808.7
+outside,mean,208.3,1712.2
+outside,median,231.0,1779.1
+outside,p5,14.0,1138.4
+outside,p95,248.0,1829.3
+delta,inside_vs_outside_median,,186.0
+outside,span_p5_p95,,690.9
+keypoint,mean,,1542.5
+keypoint,median,,1554.7
+keypoint,span_median_per_frame,,369.1
+keypoint,span_mean_per_frame,,365.0

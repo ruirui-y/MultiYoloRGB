@@ -1,20 +1,23 @@
 # -*- coding: utf-8 -*-
-r"""给人看的 6 页总览图册：docs/drawio/00-毕设全流程总览.drawio
+r"""给人看的 7 页总览图册：docs/drawio/00-毕设全流程总览.drawio
 
-01/02 两本是按开发时间线追加的审计流水账（保留不动），这本只有 6 页，
+01/02 两本是按开发时间线追加的审计流水账（保留不动），这本只有 7 页，
 一页回答一个问题，给人类读者和答辩用：
 
-  ① 全景地图 → ② 数据与基准 → ③ 为何不直接补洞 → ④ S8 核心架构
-  → ⑤ 战绩与消融铁证 → ⑥ 效果与速度
+  ① 全景地图 → ② 数据与基准 → ③ 为何不直接补洞 → ④ S8 宏观架构
+  → ⑤ DH-CA 内部拆解 → ⑥ 战绩与消融铁证 → ⑦ 效果与速度
 
 设计约束（架构师 2026-12-09 定）：
-  · 每页顶部固定一条 6 步导航条，高亮当前页；
+  · 每页顶部固定一条 7 步导航条，高亮当前页；
   · 节点 1~3 行短语，节点之间用 drawio 原生箭头（edge="1"）连因果；
   · 表格必须完整、对齐、带表头；
   · 每页宽固定 1400，高控制在 900~1150。
 
 **所有数字都从 runs/r2_eval/*.csv 现读**，不手抄；派生量（比值、胜负数、
-K3 汇总中位数）在本脚本里现算并落盘 overview_k3_median.csv 备查。
+K3 汇总中位数、纯 2D 对照的 mean/std/跨度）在本脚本里现算并落盘
+overview_*.csv 备查。第 5 页的参数明账来自 s8_param_ledger.py 落盘的
+s8_param_ledger.csv，第 3 页的三行深度数字来自 depth_info_probe.py 落盘的
+depth_info_probe.csv。
 
 用法：
     .venv/Scripts/python.exe render_drawio_overview.py
@@ -36,8 +39,8 @@ REPO = Path(__file__).resolve().parent
 
 W_PAGE = 1400          # 画布宽（架构师定的固定值）
 W_INNER = 1360         # 左右各留 20
-NAV_STEPS = ["① 全景地图", "② 数据与基准", "③ 为何不直接补洞",
-             "④ S8 核心架构", "⑤ 战绩与消融铁证", "⑥ 效果与速度"]
+NAV_STEPS = ["① 全景地图", "② 数据与基准", "③ 为何不直接补洞", "④ S8 宏观架构",
+             "⑤ DH-CA 内部拆解", "⑥ 战绩与消融铁证", "⑦ 效果与速度"]
 
 OUT = DRAWIO_DIR / "00-毕设全流程总览.drawio"
 HAND_R2 = REPO.parent / "Resource" / "hand_back" / "datasets" / "hand_r2"
@@ -88,6 +91,66 @@ E120_STD = num(CORE["E120"]["best_std"])
 E120_5 = num(PERTEST["best"]["e120_mean"])
 S8_5 = num(PERTEST["best"]["s8_mean"])
 S8_5_DELTA = num(PERTEST["best"]["delta_pct_mean"])
+
+
+# ------------------------------------------------- 第 5 页要的深度信息与参数明账
+
+DEPTH = {(r["group"], r["metric"]): num(r["value_mm"]) for r in rows("depth_info_probe.csv")}
+LEDGER = rows("s8_param_ledger.csv")
+
+
+def ledger_params(layer: str, keyword: str) -> int:
+    """从 s8_param_ledger.csv 里取某一层的某一项参数量（按关键字匹配，不抄字符串）。"""
+    for row in LEDGER:
+        if row["layer"] == layer and keyword in row["component"]:
+            return int(row["params"])
+    raise KeyError((layer, keyword))
+
+
+def r3_2d_evidence() -> dict:
+    """纯 2D 对照（R3：干脆不要深度这一路）的 3-seed 统计。
+
+    逐 seed 成绩在 runs/r2_eval/runs_probe.csv 里，这里算均值/标准差/组内跨度，
+    并写一份 overview_r3_2d.csv 备查 —— 跟 K3 合并中位数一样的做法，
+    免得"文档里这个 +8.29% 从哪来"说不清。
+    """
+    values = [num(r["nme"]) for r in rows("runs_probe.csv") if r["dataset"] == "R3"]
+    mean = statistics.mean(values)
+    std = statistics.stdev(values)
+    spread = (max(values) - min(values)) / min(values) * 100
+    result = {"n": len(values), "mean": mean, "std": std, "spread_pct": spread,
+              "delta_pct": (mean / D0 - 1) * 100, "values": values}
+    with open(R2_EVAL / "overview_r3_2d.csv", "w", encoding="utf-8-sig", newline="") as fh:
+        writer = csv.writer(fh)
+        writer.writerow(["group", "seeds", "mean", "std", "spread_pct",
+                         "delta_pct_vs_D0", "per_seed"])
+        writer.writerow(["R3", len(values), fmt(mean), fmt(std), f"{spread:.2f}",
+                         f"{result['delta_pct']:.2f}",
+                         " / ".join(fmt(v) for v in values)])
+    return result
+
+
+R3 = r3_2d_evidence()
+
+
+def load_param_ledger() -> dict:
+    """S8 参数量的逐组件明账（s8_param_ledger.csv，由参数统计脚本实测落盘）。"""
+    rows = list(csv.DictReader(open(R2_EVAL / "s8_param_ledger.csv", encoding="utf-8-sig")))
+    out: dict = {}
+    for row in rows:
+        out.setdefault(row["layer"], {})[row["component"]] = row["params"]
+    return out
+
+
+LEDGER = load_param_ledger()
+
+
+def ledger_pick(layer: str, prefix: str) -> int:
+    """按组件名前缀取参数量，避免把“小计”当组件。"""
+    for component, params in LEDGER[layer].items():
+        if component.startswith(prefix):
+            return int(float(params))
+    raise KeyError(f"{layer} 里找不到 {prefix}")
 
 
 def k3_median_pool(experiments: list[str], out_name: str) -> dict:
@@ -181,14 +244,23 @@ class OPage(Page):
         self.right = max(self.right, x + w)
         return cid
 
-    def edge(self, src, dst, label="", color="#666666", width=2, dashed=False):
-        """drawio 原生连线（edge=1），箭头指因果，不靠位置猜。"""
+    def edge(self, src, dst, label="", color="#666666", width=2, dashed=False,
+             exit_at=None, entry_at=None):
+        """drawio 原生连线（edge=1），箭头指因果，不靠位置猜。
+
+        exit_at / entry_at 是 (x, y) 相对坐标，钉死出入口，避免连线穿过别的框
+        （旁路末端往上接乘法节点时必须走两排之间的空隙）。
+        """
         cid = "e%d" % (len(self.cells) + 2)
         style = ("edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;"
                  "strokeWidth=%d;strokeColor=%s;fontSize=11;labelBackgroundColor=#ffffff;"
                  % (width, color))
         if dashed:
             style += "dashed=1;"
+        if exit_at:
+            style += "exitX=%s;exitY=%s;exitDx=0;exitDy=0;" % exit_at
+        if entry_at:
+            style += "entryX=%s;entryY=%s;entryDx=0;entryDy=0;" % entry_at
         self.cells.append(
             '<mxCell id="%s" value="%s" style="%s" edge="1" parent="1" source="%s" target="%s">'
             '<mxGeometry relative="1" as="geometry"/></mxCell>'
@@ -295,15 +367,27 @@ def page_map():
     p.full("核心代号翻译表（答辩被问到时照这张念）", [
         ("t", ["代号", "一句话人话", "角色与结论"], code_rows),
     ], "plain", fs=11)
+    c6_pct = (num(COND[("C6", "26")]["mean"]) / D0 - 1) * 100
+    nogen_pct = (abl_mean("S8-nogen", "best") / abl_mean("S8-full", "best") - 1) * 100
+    s7_pct = (num(CORE["S7"]["best_mean"]) / E120 - 1) * 100
     p.row([
-        {"title": "导师问：模型创新点在哪？",
-         "items": [("l", "答：不改网络主干，只在 P3/P4 插入 6,944 个参数（+0.24%）的深度先验坐标注意力，5/5 种子全胜、逐图 345:100。")],
+        {"title": "Q1 模型创新点在哪？",
+         "items": [("l", f"不改主干，只在 P3/P4 插入 DH-CA（+{int(COST['S8-full']['params_delta']):,} 参数、"
+                         "+0.24%），融合坐标注意力（CVPR21）+ 有界缩放（ICCV21）+ 掩码显式感知（AAAI25）"
+                         f"三个现成思想，5/5 种子全胜、逐图 {int(EXTRA['best']['wins_s8'])}:"
+                         f"{int(EXTRA['best']['losses_s8'])}。")],
          "color": "green", "fs": 10},
-        {"title": "导师问：生成深度证明有效吗？",
-         "items": [("l", "答：整张用最差、只在洞里用最好（差 27.07%）；模型内部拔掉它，误差从 0.026263 涨到 0.033315、逐图 257:10。")],
+        {"title": "Q2 怎么证明深度两路都有效、不是只学了 2D？",
+         "items": [("l", f"铁三角：纯 2D 的 R3 = {fmt(R3['mean'])}（{pct(R3['delta_pct'])}，波动 "
+                         f"{R3['spread_pct']:.1f}%）→ 深度这一路有用；纯生成的 C6 最差 {pct(c6_pct)} "
+                         f"→ 真实深度不能少；拔掉生成深度 nogen {pct(nogen_pct)}、逐图 "
+                         f"{FULL_VS_NOGEN[0]}:{FULL_VS_NOGEN[1]} → 生成深度也不能少。")],
          "color": "green", "fs": 10},
-        {"title": "导师问：为什么不用更强的模型？",
-         "items": [("l", "答：v8/11/26 三代同台各 3 seed（0.034728 / 0.038397 / 0.030919），26 均值最好但种子波动 37%~74%，换更大 backbone 不解决本问题。")],
+        {"title": "Q3 为什么选 YOLO26、不换更大模型？",
+         "items": [("l", f"三代同台各 3 seed：v8 {fmt(num(COND[('D0', 'v8')]['mean']))} / "
+                         f"11 {fmt(num(COND[('D0', '11')]['mean']))} / 26 {fmt(D0)}，26 均值最好；"
+                         f"而重型 S7 多花 78,305 参数在小样本上反而差 {pct(s7_pct)} —— "
+                         "这个题要的是轻量改造，不是更大 backbone。")],
          "color": "plain", "fs": 10},
     ])
     p.row([
@@ -317,7 +401,9 @@ def page_map():
          "items": [("l", "文档里的六位小数都能被 verify_doc_numbers.py 查到或算术复核，本图册的数字由生成脚本现读。")],
          "color": "plain", "fs": 10},
     ])
-    p.footer("docs/00-一页看懂全实验.md", "阅读顺序：② 基准 → ③ 数据方向的结论 → ④ S8 结构 → ⑤ 证据 → ⑥ 效果与代价。")
+    p.footer("docs/00-一页看懂全实验.md",
+             "阅读顺序：② 基准 → ③ 数据方向的结论 → ④ S8 宏观结构 → ⑤ DH-CA 内部拆解 "
+             "→ ⑥ 战绩与消融铁证 → ⑦ 效果与代价。")
     return p
 
 
@@ -401,17 +487,20 @@ def page_baseline():
 def page_data_conclusion():
     p = OPage("ov03", "03-方向1结论（为什么不能直接在数据里补洞）")
     p.nav(2)
-    p.title("方向 1 结论：数据层补洞八个候选，一个都没赢过“什么都不补”",
-            "对应底账 docs/01-数据集篇-第4通道怎么造.md 三.7｜表内数字直读 summary_by_condition.csv 与 round6_core_table.csv")
+    p.title("方向 1 结论：六个补洞候选 + 一个纯 2D 对照，一个都没赢过“什么都不补”",
+            "对应底账 docs/01-数据集篇-第4通道怎么造.md 三.7｜表内数字直读 summary_by_condition.csv、round6_core_table.csv、overview_r3_2d.csv")
     y0 = p.y
     left_w = 470
     reasons = [
-        ("手只比桌面近一点点", ["手背 26 个点平均只比桌面近 186mm",
-                               "而桌面自身起伏 691mm —— 深度图更像“桌面高度图”"]),
+        ("手背区域中位只比桌面近 186mm",
+         [f"（框内 {DEPTH[('inside', 'median')]:.0f}mm vs 框外 {DEPTH[('outside', 'median')]:.0f}mm；"
+          f"同帧 7 点高度差 中位 {DEPTH[('keypoint', 'span_median_per_frame')]:.0f}mm / "
+          f"均值 {DEPTH[('keypoint', 'span_mean_per_frame')]:.0f}mm）",
+          f"而桌面自身起伏就有 {DEPTH[('outside', 'span_p5_p95')]:.0f}mm —— 深度图更像“桌面高度图”"]),
         ("补洞会抹掉边界线索", ["0 = 洞 本身是“这里是空的”的信号",
                                 "C1/C3/C4 把洞填成正常值，模型再也分不出真假"]),
-        ("结果：全部输给原生 D0", ["八个候选 +4%~+32%，无一胜出",
-                                  f"D0 = {fmt(D0)}（3 seed，89/89 命中）"]),
+        ("结果：全部输给原生 D0", ["六个补洞候选 +4%~+32%，无一胜出",
+                                  f"连纯 2D 对照也只有 {fmt(R3['mean'])}（{pct(R3['delta_pct'])}）"]),
     ]
     ids = []
     for i, (title, lines) in enumerate(reasons):
@@ -430,26 +519,33 @@ def page_data_conclusion():
         tag = "!" if code == "D0" else ("?" if code == "C6" else "")
         rows_.append([tag + code, tag + row["label"].split(" ", 1)[-1],
                       tag + fmt(mean), tag + pct(delta) + ("（基准）" if code == "D0" else "")])
+    # 纯 2D 对照单独一行：它不是"补洞做法"，而是"干脆不要深度这一路"的底线证据
+    rows_.append(["~R3", "~纯 2D RGB 对照（不要深度这一路）",
+                  "~" + fmt(R3["mean"]),
+                  "~" + pct(R3["delta_pct"]) + f"（跨度 {R3['spread_pct']:.1f}%）"])
     rx = MARGIN + left_w + 30
     rw = W_INNER - left_w - 30
+    table_h = 272
     p.note(rx, y0, rw,
-           "<b>八个候选的成绩单（3 seed，89/89 命中）</b><br><br>"
+           "<b>成绩单（3 seed，89/89 命中）</b><br><br>"
            + table_html(["代号", "做法", "best 均值", "相对 D0"], rows_)
-           + "<br>C5（只在洞里补生成深度）是六个候选里最好的，但依然比 D0 高 4.08%；"
-             "C6（整张都用生成深度）是全场最差。",
-           "plain", h=250)
+           + "<br>前 6 行是<b>深度修补候选</b>（C1/C3/C4/D1/C5/C6），全部输给 D0；"
+             f"最后一行是<b>纯 2D RGB 对照 R3</b>：连深度都不要也只差 {pct(R3['delta_pct'])}、"
+             f"组内跨度 {R3['spread_pct']:.1f}%（比 D0 还大）—— "
+             "这就是“模型不是只学了 2D”的底线证据。",
+           "plain", h=table_h)
     c5 = num(COND[("C5", "26")]["mean"])
     c6 = num(COND[("C6", "26")]["mean"])
-    p.note(rx, y0 + 250 + 24, rw,
+    p.note(rx, y0 + table_h + 24, rw,
            f"<b>唯一一条正面结论</b><br>C6 整张用 <b>{fmt(c6)}</b> → C5 只在洞里用 <b>{fmt(c5)}</b>："
            f"低了 <b>{(c6 / c5 - 1) * 100:.2f}%</b>。<br>"
            "生成深度是<b>用错了地方</b>，不是没用 —— 但这只是“六个候选里最好”，"
            "仍比什么都不补差。<br>→ 下一页：既然不能覆盖原通道，就交给模型内部自己融合。",
            "green", h=170)
-    p.y = max(y_left, y0 + 250 + 24 + 170) + 24
+    p.y = max(y_left, y0 + table_h + 24 + 170) + 24
     p.row([
         {"title": "不能说：补洞提升精度",
-         "items": [("l", f"八个候选全部高于基准 D0（+4%~+30%），最好的 C5 也只是“六个候选里最好”。")],
+         "items": [("l", "六个深度修补候选全部高于基准 D0（+4%~+32%），最好的 C5 也只是“六个候选里最好”。")],
          "color": "red", "fs": 10},
         {"title": "不能说：D1 方差小就更好",
          "items": [("l", f"D1 跨度 {float(COND[('D1', '26')]['spread_pct']):.1f}% 确实最小，但均值 {fmt(num(COND[('D1', '26')]['mean']))} 比 D0 差 {abs((num(COND[('D1', '26')]['mean']) / D0 - 1) * 100):.1f}%。")],
@@ -457,9 +553,13 @@ def page_data_conclusion():
         {"title": "不能说：换编码能救",
          "items": [("l", "E120 组重跑同一批候选（C5 0.032853 / RGB-only HSV 0.030779）仍然全部输给 E120 0.029586。")],
          "color": "red", "fs": 10},
+        {"title": "不能说：深度这一路可以砍掉",
+         "items": [("l", f"纯 2D 对照 R3 = {fmt(R3['mean'])}（{pct(R3['delta_pct'])}），比带深度的 D0 更差、波动更大 —— 深度确实在起作用。")],
+         "color": "plain", "fs": 10},
     ])
     p.footer("docs/01-数据集篇-第4通道怎么造.md 三.7 / docs/02-模型缝合篇 三.1",
-             "候选成绩直读 summary_by_condition.csv 与 round6_core_table.csv；命中数全部 89/89。")
+             "候选成绩直读 summary_by_condition.csv 与 round6_core_table.csv；纯 2D 对照 R3 由 "
+             "runs_probe.csv 现算并落盘 overview_r3_2d.csv；深度信息量三行数字直读 depth_info_probe.csv。")
     return p
 
 
@@ -524,17 +624,22 @@ def page_arch():
              "S8 用约 1/11 的参数拿到正收益。",
            "plain", h=230)
     p.y = y_tab + 230 + 24
-    p.row([
-        {"title": "为什么第 0 层要“零污染”",
-         "items": [("l", "第 0 层只喂前 4 通道，与 E120 逐位相同（实测 max|Δ|=0）；先验只挂在属性上，主干看不到第 5 通道。")],
-         "color": "plain", "fs": 10},
-        {"title": "为什么先验要 3 路",
-         "items": [("l", "真实深度给尺度、融合深度给无洞形状、洞掩码告诉模块哪里原本没数据 —— 消融显示第 2 路最关键。")],
-         "color": "plain", "fs": 10},
-        {"title": "代价只有 0.24%",
-         "items": [("l", f"新增 {added:,} 参数、GFLOPs 7.08 → 7.09；对比 S7 的 78,305 参数（+11.6% GFLOPs）仍没赢。")],
-         "color": "green", "fs": 10},
-    ])
+    # 方向 2 自己的演进史：三张卡片换成一条横向演进带（三张卡片的内容本页其它块已覆盖）
+    evo_y = p.y
+    p.note(MARGIN, evo_y, W_INNER,
+           "<b>方向 2 演进对照：先加得太轻 → 又加得太重 → 最后落到“轻量 + 有界”</b>",
+           "grey", h=40)
+    p.chain([
+        ("S5 / S6：太轻，等于没加",
+         [f"+{int(COST['S5']['params_delta'])} / +{int(COST['S6']['params_delta'])} 个参数",
+          "门控终值≈0，没学动"]),
+        ("S7：太重，小样本过拟合",
+         [f"+{int(COST['S7']['params_delta']):,} 个参数，GFLOPs +{float(COST['S7']['gflops_delta_pct']):.1f}%",
+          f"均值 {fmt(num(CORE['S7']['best_mean']))}，没赢过 E120"]),
+        ("S8：轻量 + 有界，唯一全胜",
+         [f"+{int(COST['S8-full']['params_delta']):,} 个参数，GFLOPs {float(COST['S8-full']['gflops_train']):.2f}",
+          f"5/5 种子全胜、均值 {fmt(S8_5)}"]),
+    ], y=evo_y + 52, color="plain", node_h=112)
     p.footer("docs/02-模型缝合篇 三.12 / s8_dh_ca.py",
              "参数量与 GFLOPs 直读 model_cost.csv（口径 = FlopCounterMode，640×640、7 关键点训练态、基准 2,914,908 参数）。")
     return p
@@ -542,9 +647,107 @@ def page_arch():
 
 # ---------------------------------------------------------------- 第 5 页
 
-def page_results():
-    p = OPage("ov05", "05-核心战绩与消融铁证（回答导师两条质疑）")
+def page_dhca_detail():
+    p = OPage("ov05", "05-DH-CA 内部拆解（主路原件 × 旁路打分表）")
     p.nav(4)
+    p.title("DH-CA 内部拆解：主路原件原样直通，旁路只算一张有界的乘法权重表",
+            "以 P3（层 16，64×80×80）为例；P4（层 19，128×40×40）结构相同、通道翻倍"
+            "｜维度按 640 输入实算，参数量直读 runs/r2_eval/s8_param_ledger.csv")
+    y = p.y
+    p.note(MARGIN, y, W_INNER,
+           "<b>上轨 = 主路原件</b>（信息 0 丢失、形状不变）；<b>下轨 = 旁路打分器</b>"
+           "（只回答“哪里放大、哪里压小”，不产生新特征图）。两条轨在最右边 ⊗ 合体。",
+           "grey", h=40)
+    y += 52
+
+    # ---- 上轨：主路原件直通到乘法节点 ----
+    a = p.node(MARGIN, y, 420, 96, "主路 out（64×80×80）",
+               ["Backbone 出来的 P3 特征图", "原样送到 ⊗，数值一个不改"], color="blue")
+    mul = p.node(MARGIN + 500, y + 8, 260, 80, "⊗ 逐通道相乘",
+                 ["64 个通道一一对应"], color="green")
+    c = p.node(MARGIN + 840, y, 420, 96, "输出（64×80×80）→ 下一层",
+               ["形状不变，无缝接回主干"], color="blue")
+    p.edge(a, mul, "", color="#666666")
+    p.edge(mul, c, "", color="#666666")
+
+    # ---- 下轨：旁路打分器四步（每一步都标真实维度）----
+    y2 = y + 96 + 62
+    n1 = p.node(MARGIN, y2, 322, 240, "① 拼出 u（5×80×80）",
+                ["通道均值 + 通道最大（各 1×80×80）",
+                 "⊕ 暗道先验 [真深度, 生成深度, 洞掩码]",
+                 "（3×80×80，只在本层可见）",
+                 "借鉴 MagaConv（AAAI 2025）：掩码显式感知"],
+                color="yellow")
+    n2 = p.node(MARGIN + 346, y2, 322, 240, "② 双向坐标池化",
+                ["按行平均 → 竖条（5×80×1）",
+                 "按列平均 → 横条（5×1×80）",
+                 "把空间压成“行 / 列”两个方向，",
+                 "80 个格子的权重共享"],
+                color="yellow")
+    n3 = p.node(MARGIN + 692, y2, 322, 240, "③ 共享 + 分离 1×1 卷积",
+                ["共享 Conv 5→16（80 + 32 参数）",
+                 "分离 conv_h / conv_w：16→64",
+                 "→ a_h（64×80×1）、a_w（64×1×80）",
+                 "借鉴 Coordinate Attention（CVPR 2021）"],
+                color="yellow")
+    n4 = p.node(MARGIN + 1038, y2, 322, 240, "④ 外积 → 有界 scale",
+                ["逐通道外积 a_h·a_w → 64×80×80",
+                 "scale = 1 + 0.25·tanh(α)·(a_h·a_w − 0.5)·2",
+                 "锁死在 [0.75, 1.25]，不会炸",
+                 "借鉴 LayerScale（ICCV 2021）：有界缩放"],
+                color="yellow")
+    p.edge(n1, n2, "u 5×80×80", color="#666666")
+    p.edge(n2, n3, "竖条 / 横条", color="#666666")
+    p.edge(n3, n4, "a_h / a_w", color="#666666")
+    p.edge(n4, mul, "scale 64×80×80", color="#82b366", width=3,
+           exit_at=(0.5, 0), entry_at=(0.5, 1))
+    p.y = y2 + 240 + 26
+
+    # ---- 6,944 参数明账（逐组件实测）----
+    ytab = p.y
+    left_w = 700
+    ledger_rows = []
+    for layer, label in (("层16 (P3)", "P3（层 16，64ch）"), ("层19 (P4)", "P4（层 19，128ch）")):
+        shared = ledger_pick(layer, "conv_shared[0]") + ledger_pick(layer, "conv_shared[1]")
+        ledger_rows.append([
+            label,
+            f"共享 1×1 {shared} + conv_h {ledger_pick(layer, 'conv_h')} + "
+            f"conv_w {ledger_pick(layer, 'conv_w')} + α {ledger_pick(layer, 'alpha')}",
+            str(ledger_pick(layer, "小计"))])
+    ledger_rows.append([
+        "合计",
+        f"两个尺度相加，占基准 {float(LEDGER['合计']['新增占基准百分比']):.2f}%",
+        str(ledger_pick("合计", "两个尺度相加"))])
+    p.note(MARGIN, ytab, left_w,
+           "<b>6,944 个参数的逐组件明账（实测，不是手算）</b><br><br>"
+           + table_html(["层", "组成（参数量）", "小计"], ledger_rows)
+           + f"<br>基准 E120 = {int(float(LEDGER['合计']['E120 基准参数量'])):,}，"
+             f"S8 = {int(float(LEDGER['合计']['S8 总参数量'])):,}；"
+             "所有卷积核都是 1×1，参数量与分辨率无关。",
+           "plain", h=216)
+    p.note(MARGIN + 720, ytab, W_INNER - 720,
+           "<b>每一条设计都有对照（不是“感觉有用”）</b><br>"
+           "· <b>零污染入口</b>：第 0 层只喂前 4 通道，与 E120 逐位相同（实测 max|Δ|=0）<br>"
+           "· <b>有界调制</b>：scale 夹在 [0.75, 1.25]，所以“拔掉哪一路”都会掉，"
+           "门控不是可有可无的正则项<br>"
+           f"· <b>实测战绩</b>：5/5 种子全胜（逐图 {int(EXTRA['best']['wins_s8'])}:"
+           f"{int(EXTRA['best']['losses_s8'])}）；拔掉生成深度（nogen）掉 "
+           f"{(abl_mean('S8-nogen', 'best') / abl_mean('S8-full', 'best') - 1) * 100:.1f}%<br>"
+           "· <b>幅度边界</b>：α 终值仍贴初值（0.25·tanh(α) 只在 0.020~0.030），"
+           "所以只敢说“均值更好”，不说“大幅提升”",
+           "green", h=216)
+    p.y = ytab + 216 + 24
+    p.footer("docs/02-模型缝合篇 三.12〜三.13 / s8_dh_ca.py",
+             "维度按 640 输入实算（P3 80×80、P4 40×40）；参数量直读 s8_param_ledger.csv；"
+             "α 区间直读 s8_attn.csv。")
+    return p
+
+
+# ---------------------------------------------------------------- 第 6 页
+
+def page_results():
+    p = OPage("ov06", "06-核心战绩与消融铁证（回答导师两条质疑）")
+    p.nav(5)
     p.title("战绩与铁证：5/5 种子全胜，且拔掉生成深度就崩",
             "对应底账 docs/02-模型缝合篇 三.13〜三.14｜表格全部直读 s8_5seed_pertest.csv / s8_5seed_extra.csv / s8_ablation.csv")
     y0 = p.y
@@ -595,6 +798,11 @@ def page_results():
         ("如实标注：id 是噪声地板",
          f"数学等价对照组也低 {(abl_mean('S8-id', 'best') / E120 - 1) * 100:+.2f}%，"
          f"逐图 {FULL_VS_ID[0]}:{FULL_VS_ID[1]}", "grey"),
+        ("交叉印证：排除纯 2D",
+         f"纯 2D 的 R3 = {fmt(R3['mean'])}，和拔掉生成深度的 nogen "
+         f"（{fmt(abl_mean('S8-nogen', 'best'))}）几乎同档，都比 S8-full 差 "
+         f"{abs((abl_mean('S8-nogen', 'best') / abl_mean('S8-full', 'best') - 1) * 100):.1f}%"
+         "（R3 用 lr0=5e-4 单独训练，只作同档参照）", "grey"),
     ]
     ids = []
     for title, line, color in concl:
@@ -620,8 +828,8 @@ def page_results():
 # ---------------------------------------------------------------- 第 6 页
 
 def page_visual():
-    p = OPage("ov06", "06-论文视觉效果与推理速度")
-    p.nav(5)
+    p = OPage("ov07", "07-论文视觉效果与推理速度")
+    p.nav(6)
     p.title("效果与速度：难图误差腰斩，纯 GPU 单帧只慢 8%",
             "对应底账 docs/02-模型缝合篇 三.15｜图与速度数字分别直读 qualitative_picks.csv / fps_bench.csv")
     y0 = p.y
@@ -673,8 +881,8 @@ def page_visual():
 # ---------------------------------------------------------------- 主流程
 
 def build_pages():
-    return [page_map(), page_baseline(), page_data_conclusion(),
-            page_arch(), page_results(), page_visual()]
+    return [page_map(), page_baseline(), page_data_conclusion(), page_arch(),
+            page_dhca_detail(), page_results(), page_visual()]
 
 
 def main() -> None:

@@ -1,0 +1,17 @@
+﻿layer,feat_ch,component,params
+层16 (P3),64,"conv_shared[0] 1x1 Conv(5->16, 无 bias)",80
+层16 (P3),64,conv_shared[1] BatchNorm2d(16),32
+层16 (P3),64,"conv_h 1x1 Conv(16->64, 带 bias)",1088
+层16 (P3),64,"conv_w 1x1 Conv(16->64, 带 bias)",1088
+层16 (P3),64,alpha 每通道一个可学缩放,64
+层16 (P3),64,小计,2352
+层19 (P4),128,"conv_shared[0] 1x1 Conv(5->16, 无 bias)",80
+层19 (P4),128,conv_shared[1] BatchNorm2d(16),32
+层19 (P4),128,"conv_h 1x1 Conv(16->128, 带 bias)",2176
+层19 (P4),128,"conv_w 1x1 Conv(16->128, 带 bias)",2176
+层19 (P4),128,alpha 每通道一个可学缩放,128
+层19 (P4),128,小计,4592
+合计,,两个尺度相加（S8 新增参数）,6944
+合计,,E120 基准参数量,2914908
+合计,,新增占基准百分比,0.2382
+合计,,S8 总参数量,2921852
