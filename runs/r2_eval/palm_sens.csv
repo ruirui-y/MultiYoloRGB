@@ -1,0 +1,13 @@
+﻿group,seed,kind,run_dir,weights,dataset,channels,surgery,nme,matched,total,match_rate,avg_ms,k0_px,k1_px,k2_px,k3_px,k4_px,k5_px,mode,base_nme,delta_pct
+palm_S8_full,0,best,palm_S8_full_s0_best_zeroreal,best,palm_dataset,5,s8_dh_ca,0.136943,100,100,1.0,60.92,25.0594,183.1835,155.8544,23.8872,25.4976,49.9839,zeroreal,0.136292,0.48
+palm_S8_full,0,best,palm_S8_full_s0_best_zerogen,best,palm_dataset,5,s8_dh_ca,0.136295,100,100,1.0,62.38,26.5227,183.2763,155.0813,24.0801,23.2096,49.1085,zerogen,0.136292,0.0
+palm_S8_full,0,last,palm_S8_full_s0_last_zeroreal,last,palm_dataset,5,s8_dh_ca,0.135542,100,100,1.0,61.04,19.7191,198.2029,161.5252,7.3439,30.9147,40.9589,zeroreal,0.133838,1.27
+palm_S8_full,0,last,palm_S8_full_s0_last_zerogen,last,palm_dataset,5,s8_dh_ca,0.133798,100,100,1.0,60.35,19.5771,197.9783,160.4783,7.2144,28.5286,38.9846,zerogen,0.133838,-0.03
+palm_S8_full,1,best,palm_S8_full_s1_best_zeroreal,best,palm_dataset,5,s8_dh_ca,0.132455,100,100,1.0,76.89,16.4645,198.7182,164.3148,7.9727,25.1955,35.5654,zeroreal,0.133824,-1.02
+palm_S8_full,1,best,palm_S8_full_s1_best_zerogen,best,palm_dataset,5,s8_dh_ca,0.133823,100,100,1.0,65.64,15.025,197.7718,166.5406,6.6684,28.3247,38.4905,zerogen,0.133824,-0.0
+palm_S8_full,1,last,palm_S8_full_s1_last_zeroreal,last,palm_dataset,5,s8_dh_ca,0.130071,100,100,1.0,66.32,16.9739,198.1463,164.6772,9.5745,23.0648,27.7316,zeroreal,0.130594,-0.4
+palm_S8_full,1,last,palm_S8_full_s1_last_zerogen,last,palm_dataset,5,s8_dh_ca,0.130598,100,100,1.0,70.12,13.9746,196.7532,167.8472,8.0823,26.1834,29.1261,zerogen,0.130594,0.0
+palm_S8_full,2,best,palm_S8_full_s2_best_zeroreal,best,palm_dataset,5,s8_dh_ca,0.133822,100,100,1.0,64.98,17.1629,188.9223,166.7515,14.5545,24.6001,40.8352,zeroreal,0.131204,2.0
+palm_S8_full,2,best,palm_S8_full_s2_best_zerogen,best,palm_dataset,5,s8_dh_ca,0.131258,100,100,1.0,74.56,17.0588,190.6281,166.3882,10.6283,22.2939,37.136,zerogen,0.131204,0.04
+palm_S8_full,2,last,palm_S8_full_s2_last_zeroreal,last,palm_dataset,5,s8_dh_ca,0.135125,100,100,1.0,61.88,13.3467,187.605,171.104,15.3113,28.6521,41.2469,zeroreal,0.133219,1.43
+palm_S8_full,2,last,palm_S8_full_s2_last_zerogen,last,palm_dataset,5,s8_dh_ca,0.13322,100,100,1.0,61.26,10.985,187.9781,171.4968,13.8961,27.9597,38.4913,zerogen,0.133219,0.0

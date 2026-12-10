@@ -122,6 +122,9 @@ def parse_args() -> argparse.Namespace:
                    help="推理置信度，默认 0.05（0.001 会引入大量噪音框，"
                         "使『取 IoU 最大』挑错框，见 runs/conf_sweep）")
     p.add_argument("--imgsz", type=int, default=640, help="推理尺寸，默认 640")
+    p.add_argument("--kpt", type=int, default=KEYPOINT_COUNT,
+                   help=f"关键点个数，默认 {KEYPOINT_COUNT}（手背 7 点）；手心是 6 点，"
+                        "必须显式传 6，否则 K6 列会全空")
     p.add_argument("--output-dir", default=str(_REPO / "runs" / "test_all"),
                    help="结果输出目录，默认 runs/test_all")
     return p.parse_args()
@@ -169,7 +172,9 @@ def mean_of(values: list[Any]) -> float | None:
 # 主流程
 # ============================================================
 def main() -> None:
+    global KEYPOINT_COUNT
     args = parse_args()
+    KEYPOINT_COUNT = args.kpt
     root = Path(args.dataset_root).expanduser()
     weights_dir = Path(args.weights_dir).expanduser()
     out_dir = Path(args.output_dir).expanduser()
@@ -180,7 +185,8 @@ def main() -> None:
     print(f"测试集   : {root}")
     print(f"权重目录 : {weights_dir}")
     print(f"输出目录 : {out_dir}")
-    print(f"口径     : IoU >= {args.match_iou}   conf={args.conf}   imgsz={args.imgsz}   split={split}")
+    print(f"口径     : IoU >= {args.match_iou}   conf={args.conf}   imgsz={args.imgsz}   "
+          f"split={split}   关键点={KEYPOINT_COUNT}")
     print(f"实现     : {_EVAL_SCRIPT.name}（ultralytics {_LOCKED_VERSION}）")
     print("=" * 100)
 

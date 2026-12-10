@@ -76,6 +76,14 @@ NME_COLUMNS = (
     "delta_vs_E120_pct", "delta_vs_S8-full_pct", "wins_vs_E120", "wins_vs_S8-full",
     *(f"k{i}_mean" for i in range(7)),
     *(f"k{i}_median" for i in range(7)),
+    # 第 12 轮加的：手心对照表（runs/r2_eval/palm_core_table.csv 用上面的通用列名，
+    # 但 Δ 的参照组是手心自己的三组）、逐关键点表（palm_keypoints.csv，手心 6 点）、
+    # 敏感度检查表（palm_sens.csv）
+    "base_nme", "delta_pct",
+    "delta_vs_palm_RGB_pct", "delta_vs_palm_zero_E120_pct", "delta_vs_palm_E120_pct",
+    "wins_vs_palm_RGB", "wins_vs_palm_zero_E120", "wins_vs_palm_E120",
+    *(f"k{i}_vs_palm_E120_pct" for i in range(6)),
+    *(f"k{i}_vs_palm_zero_E120_pct" for i in range(6)),
 )
 SKIP_LINE_HINTS = ("python", ".venv", "clip(", "http", "runs/", "train_weight/",
                    "相关系数", "秩相关", "Spearman", "Pearson", "R²",

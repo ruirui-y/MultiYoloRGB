@@ -68,6 +68,24 @@ KEYPOINT_COUNT: int = 7
 IMAGE_EXTS: frozenset[str] = frozenset({".png", ".jpg", ".jpeg"})
 
 
+def apply_roots(real_images=None, gen_images=None, labels_root=None, kpt=None) -> None:
+    """换数据集的根目录与关键点数（第 12 轮手心要用）。
+
+    默认不传就还是 hand_r2 的老路径、7 个关键点，手背的历史调用逐位不变。
+    手心：--real-images palm_dataset/rgbd/images --gen-images palm_dataset_gen/rgbd/images
+          --labels-root palm_dataset/rgbd/labels --kpt 6
+    """
+    global REAL_IMAGES, FUSE_IMAGES, LABELS, KEYPOINT_COUNT
+    if real_images:
+        REAL_IMAGES = Path(real_images)
+    if gen_images:
+        FUSE_IMAGES = Path(gen_images)
+    if labels_root:
+        LABELS = Path(labels_root)
+    if kpt:
+        KEYPOINT_COUNT = int(kpt)
+
+
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="S8 DH-CA 5 通道评测")
     p.add_argument("--weights", required=True, nargs="+", help="一个或多个 S8 checkpoint .pt")
@@ -78,6 +96,15 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--output-dir", required=True)
     p.add_argument("--attn-stats", action="store_true",
                    help="额外统计层 16/19 的 0.25*tanh(alpha) 终值（确认注意力在工作）")
+    # 第 12 轮加的四项：不传就是 hand_r2 / 7 点，手背历史结果不受影响
+    p.add_argument("--real-images", default=None, help="实采 4 通道图根目录（默认 hand_r2）")
+    p.add_argument("--gen-images", default=None, help="生成深度 4 通道图根目录（默认 hand_r2_fuse）")
+    p.add_argument("--labels-root", default=None, help="标签根目录（默认 hand_r2/rgb/labels）")
+    p.add_argument("--kpt", type=int, default=None, help="关键点数（手背 7，手心 6）")
+    p.add_argument("--zero-real", action="store_true",
+                   help="推理期把实采深度通道置零（敏感度检查：模型到底读不读这一路）")
+    p.add_argument("--zero-gen", action="store_true",
+                   help="推理期把生成深度通道置零（敏感度检查）")
     return p.parse_args()
 
 
@@ -151,6 +178,12 @@ def main() -> None:
     if ultralytics.__version__ != _LOCKED_VERSION:
         raise RuntimeError(f"ultralytics 被换掉: {_LOCKED_VERSION} -> {ultralytics.__version__}")
 
+    # 第 12 轮：允许把手心那套根目录换进来（默认仍是 hand_r2 / 7 点）
+    apply_roots(args.real_images, args.gen_images, args.labels_root, args.kpt)
+    if args.zero_real or args.zero_gen:
+        print(f"敏感度检查模式：zero_real={args.zero_real}  zero_gen={args.zero_gen}"
+              f"（只影响推理输入，权重不变）")
+
     out_dir = Path(args.output_dir)
     stems = sorted(
         p.stem for p in (REAL_IMAGES / args.split).iterdir()
@@ -172,6 +205,14 @@ def main() -> None:
     for index, stem in enumerate(stems, start=1):
         label_path = LABELS / args.split / f"{stem}.txt"
         img5, _ = read_5ch(stem, args.split)
+        if args.zero_real or args.zero_gen:
+            # 敏感度检查：把某一路深度在推理期抹掉，看 NME 动不动。
+            # 动了 = 模型确实在读这一路；基本不动 = 这一路在空转（第一轮手心 4 通道的病灶）。
+            img5 = img5.copy()
+            if args.zero_real:
+                img5[:, :, 3] = 0
+            if args.zero_gen:
+                img5[:, :, 4] = 0
         h, w = img5.shape[:2]
         gt = ev.load_pose_label(label_path, w, h)
         row: dict[str, Any] = {"image": stem}

@@ -1,0 +1,15 @@
+﻿new_group,ref_group,kind,img_win,img_lose,img_tie,win_rate_pct
+palm_E120,palm_RGB,best,201,99,0,67.0
+palm_E120,palm_RGB,last,253,47,0,84.33
+palm_E120,palm_zero_E120,best,135,165,0,45.0
+palm_E120,palm_zero_E120,last,245,55,0,81.67
+palm_S8_full,palm_RGB,best,176,124,0,58.67
+palm_S8_full,palm_RGB,last,220,80,0,73.33
+palm_S8_full,palm_zero_E120,best,113,187,0,37.67
+palm_S8_full,palm_zero_E120,last,179,121,0,59.67
+palm_S8_full,palm_E120,best,111,189,0,37.0
+palm_S8_full,palm_E120,last,76,224,0,25.33
+palm_S8_full,palm_S8_nogen,best,216,84,0,72.0
+palm_S8_full,palm_S8_nogen,last,200,100,0,66.67
+palm_S8_nogen,palm_E120,best,37,263,0,12.33
+palm_S8_nogen,palm_E120,last,18,282,0,6.0
