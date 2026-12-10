@@ -67,6 +67,15 @@ NME_COLUMNS = (
     *(f"k{i}_px_s8_mean" for i in range(7)),
     *(f"k{i}_px_e120_median" for i in range(7)),
     *(f"k{i}_px_s8_median" for i in range(7)),
+    # 第 11 轮加的：几何损失校准表（runs/r2_eval/r11_geo_calib.csv）、
+    # 三组结果表（runs/r2_eval/r11_core_table.csv，用的是通用列名 mean/std/min/max）、
+    # 逐关键点表（runs/r2_eval/r11_keypoints.csv）
+    "box_loss", "pose_loss", "kobj_loss", "cls_loss", "l1_loss", "rle_loss",
+    "l_len", "l_dir", "l_geo", "ratio_geo_over_pose", "lambda_low", "lambda_high",
+    "mean", "std", "min", "max", "span_pct",
+    "delta_vs_E120_pct", "delta_vs_S8-full_pct", "wins_vs_E120", "wins_vs_S8-full",
+    *(f"k{i}_mean" for i in range(7)),
+    *(f"k{i}_median" for i in range(7)),
 )
 SKIP_LINE_HINTS = ("python", ".venv", "clip(", "http", "runs/", "train_weight/",
                    "相关系数", "秩相关", "Spearman", "Pearson", "R²",
@@ -206,6 +215,9 @@ DERIVED = {
     0.030706: "S8-open last 3 seed 均值",
     0.001662: "S8-open last 3 seed 样本标准差",
     0.25: "open 模式 alpha 初值（s8_dh_ca.py __init__，不是 NME）",
+    0.00218: "第 11 轮 E120+Geo 第 22 轮训练日志的 train/geo_loss"
+             "（记录在 yolov8_rgbd_detection/runs 下，不在本仓 runs 真值池内）",
+    0.11384: "同上，第 22 轮训练日志的 train/pose_loss",
 }
 
 
