@@ -1,0 +1,11 @@
+﻿pair,kind,wins,loses,ties,n_pairs,win_rate_pct
+E120_Semi vs E120,best,115,152,0,267,43.07
+E120_Semi vs E120,last,135,132,0,267,50.56
+S8_Semi vs S8-full,best,85,182,0,267,31.84
+S8_Semi vs S8-full,last,81,186,0,267,30.34
+S8_Semi vs E120_Semi,best,203,64,0,267,76.03
+S8_Semi vs E120_Semi,last,119,148,0,267,44.57
+S8_Semi vs E120,best,182,85,0,267,68.16
+S8_Semi vs E120,last,125,142,0,267,46.82
+E120_Semi vs S8-full,best,44,223,0,267,16.48
+E120_Semi vs S8-full,last,93,174,0,267,34.83

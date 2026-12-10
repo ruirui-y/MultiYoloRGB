@@ -84,6 +84,15 @@ NME_COLUMNS = (
     "wins_vs_palm_RGB", "wins_vs_palm_zero_E120", "wins_vs_palm_E120",
     *(f"k{i}_vs_palm_E120_pct" for i in range(6)),
     *(f"k{i}_vs_palm_zero_E120_pct" for i in range(6)),
+    # 第 13 轮加的：半监督汇总（runs/r2_eval/semi_summary.csv）、逐图胜负（semi_winrate.csv）、
+    # 配对检验（semi_pertest.csv）、逐关键点（semi_keypoints.csv）、伪标签门控（semi_pseudo_stats.csv）
+    "n_pairs", "wins", "loses", "ties",
+    "mean_a", "mean_b", "t_stat", "wilcoxon_stat",
+    "a_mean", "a_median", "b_mean", "b_median", "delta_mean_pct",
+    "sigma_mean", "sigma_max", "conf_min", "iou_min",
+    # 第 13 轮：伪标签分位表（runs/r2_eval/semi_pseudo_percentiles.csv）
+    "n_total", "n_gate1", "n_selected",
+    "p10", "p25", "p50", "p60", "p75", "p90", "threshold_used",
 )
 SKIP_LINE_HINTS = ("python", ".venv", "clip(", "http", "runs/", "train_weight/",
                    "相关系数", "秩相关", "Spearman", "Pearson", "R²",

@@ -51,6 +51,14 @@ SIBLING = REPO.parent
 # 两套数据集的 images 根目录（stem 一一对应，89 帧 test 已核全部同名）
 FUSE_IMAGES = SIBLING / "Resource" / "hand_back" / "datasets" / "hand_r2_fuse" / "rgbd" / "images"
 
+
+def set_fuse_images(path):
+    """换掉第 5 路生成深度的来源目录（半监督数据集要指向 hand_r2_semi_fuse）。"""
+    global FUSE_IMAGES
+    FUSE_IMAGES = Path(path).resolve()
+    print(f"[s8] 第 5 路生成深度改读 {FUSE_IMAGES}")
+    return FUSE_IMAGES
+
 # 四种运行模式（第 5 轮消融开关 + 第 6 轮门控幅度消融）：
 #   full  —— 原逻辑，逐位不变（第 4 轮的 S8 就是这么跑的）：幅度 0.25、alpha 初值 0.1
 #   id    —— 消融 A：结构与初始化全同，只把调制关掉（scale ≡ 1.0）

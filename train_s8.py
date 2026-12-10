@@ -36,6 +36,9 @@ def parse_args():
     p.add_argument("--device", default="0")
     p.add_argument("--project", default="runs/train_r2")
     p.add_argument("--reduction", type=int, default=8)
+    # 第 5 路生成深度的来源目录：不传就用 hand_r2_fuse（默认，行为不变）
+    p.add_argument("--gen-images", default=None,
+                   help="第 5 路生成深度的 images 根目录（如 hand_r2_semi_fuse/rgbd/images）")
     # 消融开关：默认 full，行为与第 4 轮逐位一致
     p.add_argument("--mode", default="full", choices=["full", "id", "nogen", "open"],
                    help="full=原逻辑 / id=关掉调制(scale≡1) / nogen=先验里生成深度置零 / "
@@ -60,6 +63,8 @@ def main():
 
     # 5 通道在线 Dataset + 结构手术，全部集中在 s8_dh_ca.py
     import s8_dh_ca
+    if args.gen_images:
+        s8_dh_ca.set_fuse_images(args.gen_images)
     trainer = s8_dh_ca.make_trainer(reduction=args.reduction, mode=args.mode)
     print(f"结构手术: s8_dh_ca（CleanStemCacheWrapper + DepthHoleCoordAttnWrapper×2, "
           f"reduction={args.reduction}, mode={args.mode}）")
