@@ -1,0 +1,119 @@
+{
+  "eval": "stress_hole_eval.py",
+  "round": 14,
+  "split": "test",
+  "conf": 0.05,
+  "imgsz": 640,
+  "match_iou": 0.5,
+  "seed": 42,
+  "conditions": [
+    {
+      "name": "A_0",
+      "mode": "random",
+      "param": 0.0
+    },
+    {
+      "name": "A_25",
+      "mode": "random",
+      "param": 0.25
+    },
+    {
+      "name": "A_50",
+      "mode": "random",
+      "param": 0.5
+    },
+    {
+      "name": "A_75",
+      "mode": "random",
+      "param": 0.75
+    },
+    {
+      "name": "A_90",
+      "mode": "random",
+      "param": 0.9
+    },
+    {
+      "name": "A_100",
+      "mode": "random",
+      "param": 1.0
+    },
+    {
+      "name": "B_25",
+      "mode": "block",
+      "param": 0.25
+    },
+    {
+      "name": "B_50",
+      "mode": "block",
+      "param": 0.5
+    }
+  ],
+  "images": 89,
+  "weights": [
+    {
+      "group": "E120",
+      "seed": 0,
+      "path": "H:\\YJJ\\Yolo_RGBD\\yolov8_rgbd_detection\\runs\\pose\\runs\\train_r2\\e120_26_s0\\weights\\best.pt"
+    },
+    {
+      "group": "E120",
+      "seed": 1,
+      "path": "H:\\YJJ\\Yolo_RGBD\\yolov8_rgbd_detection\\runs\\pose\\runs\\train_r2\\e120_26_s1\\weights\\best.pt"
+    },
+    {
+      "group": "E120",
+      "seed": 2,
+      "path": "H:\\YJJ\\Yolo_RGBD\\yolov8_rgbd_detection\\runs\\pose\\runs\\train_r2\\e120_26_s2\\weights\\best.pt"
+    },
+    {
+      "group": "E120",
+      "seed": 3,
+      "path": "H:\\YJJ\\Yolo_RGBD\\yolov8_rgbd_detection\\runs\\pose\\runs\\train_r2\\e120_26_s3\\weights\\best.pt"
+    },
+    {
+      "group": "E120",
+      "seed": 4,
+      "path": "H:\\YJJ\\Yolo_RGBD\\yolov8_rgbd_detection\\runs\\pose\\runs\\train_r2\\e120_26_s4\\weights\\best.pt"
+    },
+    {
+      "group": "S8-full",
+      "seed": 0,
+      "path": "H:\\YJJ\\Yolo_RGBD\\yolov8_rgbd_detection\\runs\\pose\\runs\\train_r2\\s8_dhca_26_s0\\weights\\best.pt"
+    },
+    {
+      "group": "S8-full",
+      "seed": 1,
+      "path": "H:\\YJJ\\Yolo_RGBD\\yolov8_rgbd_detection\\runs\\pose\\runs\\train_r2\\s8_dhca_26_s1\\weights\\best.pt"
+    },
+    {
+      "group": "S8-full",
+      "seed": 2,
+      "path": "H:\\YJJ\\Yolo_RGBD\\yolov8_rgbd_detection\\runs\\pose\\runs\\train_r2\\s8_dhca_26_s2\\weights\\best.pt"
+    },
+    {
+      "group": "S8-full",
+      "seed": 3,
+      "path": "H:\\YJJ\\Yolo_RGBD\\yolov8_rgbd_detection\\runs\\pose\\runs\\train_r2\\s8_dhca_26_s3\\weights\\best.pt"
+    },
+    {
+      "group": "S8-full",
+      "seed": 4,
+      "path": "H:\\YJJ\\Yolo_RGBD\\yolov8_rgbd_detection\\runs\\pose\\runs\\train_r2\\s8_dhca_26_s4\\weights\\best.pt"
+    },
+    {
+      "group": "S8-nogen",
+      "seed": 0,
+      "path": "H:\\YJJ\\Yolo_RGBD\\yolov8_rgbd_detection\\runs\\pose\\runs\\train_r2\\s8_nogen_26_s0\\weights\\best.pt"
+    },
+    {
+      "group": "S8-nogen",
+      "seed": 1,
+      "path": "H:\\YJJ\\Yolo_RGBD\\yolov8_rgbd_detection\\runs\\pose\\runs\\train_r2\\s8_nogen_26_s1\\weights\\best.pt"
+    },
+    {
+      "group": "S8-nogen",
+      "seed": 2,
+      "path": "H:\\YJJ\\Yolo_RGBD\\yolov8_rgbd_detection\\runs\\pose\\runs\\train_r2\\s8_nogen_26_s2\\weights\\best.pt"
+    }
+  ]
+}

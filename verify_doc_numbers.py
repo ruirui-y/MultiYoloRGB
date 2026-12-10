@@ -93,6 +93,9 @@ NME_COLUMNS = (
     # 第 13 轮：伪标签分位表（runs/r2_eval/semi_pseudo_percentiles.csv）
     "n_total", "n_gate1", "n_selected",
     "p10", "p25", "p50", "p60", "p75", "p90", "threshold_used",
+    # 第 14 轮加的：空洞退化压力测试（r14_hole_stress_agg.csv / _sumrmary / _keypoints / _winrate）
+    "k3_px", "k3_mean", "mean_diff", "median", "n_image_means",
+    "hits_min", "hits_max", "avg_nme_all",
 )
 SKIP_LINE_HINTS = ("python", ".venv", "clip(", "http", "runs/", "train_weight/",
                    "相关系数", "秩相关", "Spearman", "Pearson", "R²",
