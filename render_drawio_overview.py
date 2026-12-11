@@ -954,7 +954,7 @@ def page_r10_r11_r13():
     p = OPage("ov08", "08-三条提分路都没走通（R10 跨骨干 / R11 几何约束 / R13 半监督）")
     p.nav(7)
     p.title("想继续提分：换骨干、加骨架约束、用伪标签扩数据，三条路全都没走通",
-            "对应底账 docs/02-模型缝合篇 三.16〜三.18｜数字直读 r10 / r11 / semi 三组 CSV")
+            "对应底账 docs/02-模型缝合篇 三.16、三.17、三.19｜数字直读 r10 / r11 / semi 三组 CSV")
     p.guide("主线赢了，但这套外挂只验证过 26 一代，训练图也只有 146 张。",
             "R10 换 v8/v11、R11 加手骨架约束、R13 用伪标签扩数据 —— 三条提分路全部失败，原因各不相同。",
             "最后看两个物理边界：手心为什么无效、实采深度被完全挖空时还能不能扛。")
@@ -967,6 +967,7 @@ def page_r10_r11_r13():
     win14 = {(r["condition"], r["pair"]): r for r in rows("r14_hole_stress_winrate.csv")}
     kp11 = {(r["group"], r["kind"]): r for r in rows("r11_keypoints.csv")}
     kpsemi = {(r["pair"], r["keypoint"]): r for r in rows("semi_keypoints.csv") if r["kind"] == "best"}
+    r6 = {r["group"]: r for r in rows("round6_core_table.csv")}   # 3-seed E120 基线（与 R13 三 seed 同口径）
     sens = [num(r["delta_pct"]) for r in rows("palm_sens.csv") if r["mode"] == "zerogen"]
 
     # ① 跨骨干
@@ -1014,9 +1015,9 @@ def page_r10_r11_r13():
     # ④ 半监督
     se, ss = semi[("E120_Semi", "best")], semi[("S8_Semi", "best")]
     semi_rows = [
-        ["E120_Semi", fmt(num(se["mean"])), pct(num(se["delta_vs_E120_mean_pct"])),
+        ["E120_Semi", fmt(num(se["mean"])), pct((num(se["mean"]) / num(r6["E120"]["best_mean"]) - 1) * 100),
          f"{num(kpsemi[('S8_Semi vs E120_Semi', 'K3')]['b_mean']):.2f}"],
-        ["S8_Semi", "!" + fmt(num(ss["mean"])), "?" + fmt(num(ss["mean"]) / num(CORE["S8-full"]["best_mean"]) * 100 - 100) + "%",
+        ["S8_Semi", "!" + fmt(num(ss["mean"])), "?" + f"{(num(ss["mean"]) / num(CORE["S8-full"]["best_mean"]) * 100 - 100):+.2f}%",
          "?" + f"{num(kpsemi[('S8_Semi vs S8-full', 'K3')]['a_mean']):.2f}"],
     ]
     card_semi = {"title": "④ 半监督伪标签（R13）：189 帧混进来，误差搬去 K3",
@@ -1062,7 +1063,7 @@ def page_r10_r11_r13():
           ["R13 用 5 个老模型挑伪标签扩数据", "?S8_Semi 相对 S8-full +6.32%，K3 +32.22%",
            "教师看不清楚的 K3，投票投出来的也是错的；学生把错答案当标准教材学（确认偏误）"]]),
     ], "plain")
-    p.footer("docs/02-模型缝合篇 三.16〜三.18",
+    p.footer("docs/02-模型缝合篇 三.16、三.17、三.19",
              "三组都严格对齐 E120 口径（120 轮跑满、patience 120、batch 4、imgsz 640、hsv 0、fliplr 0、mosaic 0）。")
     return p
 
@@ -1071,7 +1072,7 @@ def page_r12_r14_final():
     p = OPage("ov09", "09-手心静音、空洞兜底与毕设价值（R12 / R14 / 收口）")
     p.nav(8)
     p.title("两个物理边界：手心平坦时它自动静音；实采深度被挖空时它真的顶上了",
-            "对应底账 docs/02-模型缝合篇 三.19〜三.20｜数字直读 palm / r14 两组 CSV")
+            "对应底账 docs/02-模型缝合篇 三.18、三.20｜数字直读 palm / r14 两组 CSV")
     p.guide("三条提分路封死，说明这套改进是有边界的，不是万能药。",
             "R12 手心低落差场景旁路自动静音；R14 实采深度全清空时 S8 仍 228:39 碾压 nogen；最后回答「这毕设值不值」。",
             "本册到此结束 —— 下一页位置留给论文：9 页图对应论文第 1~5 章的直接映射表在页面底部。")
@@ -1143,8 +1144,8 @@ def page_r12_r14_final():
           ["第 8 页 三条提分路", "第 7 章 讨论（边界一）", "跨骨干 / 监督信号 / 数据扩展都不通用"],
           ["第 9 页 手心与空洞", "第 7 章 讨论（边界二）+ 第 8 章 结论", "物理场景边界 + 鲁棒性底线 + 价值总结"]]),
     ], "plain")
-    p.footer("docs/00-一页看懂全实验.md 第五节 + docs/02-模型缝合篇 三.19〜三.20",
-             "R12 / R14 都是 0 训练、只读取封板权重；协议 A 的中间档命中不满 89/89，只在图里参考、不参与排名。")
+    p.footer("docs/00-一页看懂全实验.md 第五节 + docs/02-模型缝合篇 三.18、三.20",
+             "仅 R14 为 0 训练（复用封板权重），R12 手心完整重训 18 次；协议 A 的中间档命中不满 89/89，只在图里参考、不参与排名。")
     return p
 
 
