@@ -40,7 +40,8 @@ REPO = Path(__file__).resolve().parent
 W_PAGE = 1400          # 画布宽（架构师定的固定值）
 W_INNER = 1360         # 左右各留 20
 NAV_STEPS = ["① 全景地图", "② 数据与基准", "③ 为何不直接补洞", "④ S8 宏观架构",
-             "⑤ DH-CA 内部拆解", "⑥ 战绩与消融铁证", "⑦ 效果与速度", "⑧ 泛化边界"]
+             "⑤ DH-CA 内部拆解", "⑥ 战绩与消融铁证", "⑦ 效果与速度", "⑧ 三条提分路都没走通",
+             "⑨ 手心/空洞与毕设价值"]
 
 OUT = DRAWIO_DIR / "00-毕设全流程总览.drawio"
 HAND_R2 = REPO.parent / "Resource" / "hand_back" / "datasets" / "hand_r2"
@@ -308,6 +309,32 @@ class OPage(Page):
         self.right = max(self.right, x + w)
         return cid
 
+    def guide(self, said: str, here: str, next_: str) -> None:
+        """每页顶部的【上回说到 → 本页解决 → 引出下页】引导条。
+
+        用意：本册是连续剧，不是卡片堆。三格用原生箭头串起来，
+        每格一句话，读到这一页的人先知道前因后果再往下看。
+        """
+        y = self.y
+        gap = 26
+        bw = (W_INNER - gap * 2) // 3
+        cells = [
+            ("【上回说到】", said, "fillColor=#f5f5f5;strokeColor=#bbbbbb;fontColor=#666666;"),
+            ("【本页解决】", here, "fillColor=#dae8fc;strokeColor=#6c8ebf;fontColor=#1f3b57;fontStyle=1;"),
+            ("【引出下页】", next_, "fillColor=#fff2cc;strokeColor=#d6b656;fontColor=#7a5b00;"),
+        ]
+        ids = []
+        for i, (tag, text, color) in enumerate(cells):
+            x = MARGIN + i * (bw + gap)
+            style = ("rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;"
+                     "spacingLeft=10;spacingRight=10;fontSize=11;" + color)
+            html = "<b>%s</b><br>%s" % (tag, text)
+            ids.append(self.add(x, y, bw, 56, html, style))
+        for a, b in zip(ids, ids[1:]):
+            self.edge(a, b, "", color="#999999", width=2)
+        self.bottom = max(self.bottom, y + 56)
+        self.y = y + 56 + 14
+
     def footer(self, md_path: str, extra: str = "") -> None:
         """页脚统一交代数字来源与底账路径（每页都有，读者不用猜数字哪来的）。"""
         text = ("<b>数字来源</b>：本页全部数值由 render_drawio_overview.py 现读 "
@@ -332,6 +359,9 @@ def page_map():
     p.nav(0)
     p.title("毕设全景：从导师的两条质疑，到 5/5 种子全胜的轻量改造",
             "对应底账 docs/00-一页看懂全实验.md｜数字直读 runs/r2_eval/*.csv｜旧流水账见图册 01/02")
+    p.guide("这是第一页：先把整个毕设讲成一个连续的故事，不急着看数字。",
+            "导师的两条质疑 → 咱们闯过的 4 大关 → 一张「名词大白话字典」。",
+            "先去把考场和尺子做公正：换人重建数据集，立稳 E120 基准。")
     p.chain([
         ("起点：导师两条质疑",
          ["模型是原生的、没有创新点", "生成深度证明不了有效"]),
@@ -375,6 +405,19 @@ def page_map():
     ]
     p.full("核心代号翻译表（答辩被问到时照这张念）", [
         ("t", ["代号", "一句话人话", "角色与结论"], code_rows),
+    ], "plain", fs=11)
+    p.full("名词大白话字典（第一次出现的词都在这，读图不用查资料）", [
+        ("t", ["会看到的词", "大白话翻译（照这个念给非专业的人听）"],
+         [["NME", "关键点平均偏了「手框对角线」的百分之几，越小越准（0.0285 ≈ 平均偏 2.85%）"],
+          ["5 个随机种子", "同一份代码、换 5 次不同初始运气从头重训，看是不是碰巧赢一次"],
+          ["P3 / P4", "网络中间「看中小细节」的两层特征图（80×80 和 40×40）"],
+          ["DFL", "传统 YOLO 用来反复微调框边界的复杂概率分支；26 代把它去掉了，特征更干净"],
+          ["洞 / 空洞", "深度相机测不出距离的像素（数值为 0），手背上约 14%"],
+          ["早停（patience）", "训练时按验证分数提前收工，容易挑到运气好的那一轮；本案全部关掉跑满 120 轮"],
+          ["消融", "把某个零件拆掉再跑一遍，看成绩掉多少（id 拆调制、nogen 拆生成深度、open 放大幅度）"],
+          ["生成深度", "用一个深度网络从彩色图算出来的「相对形状」，只有形状没有绝对米数"],
+          ["融合", "洞外用真实深度、洞里用生成深度，合起来一张无洞的绝对深度图"],
+          ["逐图胜率", "同一张图两个模型比 NME，谁小算谁赢，最后数赢了几张（如 345:100）"]]),
     ], "plain", fs=11)
     c6_pct = (num(COND[("C6", "26")]["mean"]) / D0 - 1) * 100
     nogen_pct = (abl_mean("S8-nogen", "best") / abl_mean("S8-full", "best") - 1) * 100
@@ -423,6 +466,9 @@ def page_baseline():
     p.nav(1)
     p.title("数据与基准：先把尺子做稳，再谈改动有没有用",
             "对应底账 docs/01-数据集篇-第4通道怎么造.md 三.5〜三.7｜split 与关键点换序直读 hand_r2/build_report.json")
+    p.guide("导师质疑：模型是原生的没创新点；生成深度证明不了有效。",
+            "旧数据集同人刷分不作数 → 换成「两人训练、第三人考试」，关掉早停立稳 E120，并找到真难点 K3。",
+            "K3 旁边正好是深度黑洞最多的区域，那就先试试「直接在图上把洞补上」。")
     y0 = p.y
     left_w = 470
     steps = [
@@ -498,6 +544,9 @@ def page_data_conclusion():
     p.nav(2)
     p.title("方向 1 结论：六个补洞候选 + 一个纯 2D 对照，一个都没赢过“什么都不补”",
             "对应底账 docs/01-数据集篇-第4通道怎么造.md 三.7｜表内数字直读 summary_by_condition.csv、round6_core_table.csv、overview_r3_2d.csv")
+    p.guide("K3 旁边的深度黑洞最多，看着像是瓶颈。",
+            "六种补洞全输给「什么都不补」；纯彩色（R3）和纯生成（C6）也都更差 —— 硬补没用。",
+            "那就不在图上硬补了，改成让网络内部自己学着挑：加一个轻量外挂。")
     y0 = p.y
     left_w = 470
     reasons = [
@@ -579,6 +628,9 @@ def page_arch():
     p.nav(3)
     p.title("S8（DH-CA）：第 0 层零污染，只在 P3/P4 用深度先验做有界调制",
             "对应底账 docs/02-模型缝合篇 三.12｜参数量与 GFLOPs 直读 model_cost.csv，口径 = FlopCounterMode 640×640 训练态")
+    p.guide("数据方向全军覆没，决定改网络内部。",
+            "S5/S6 太轻学不动、S7 太重（7.8 万参数）过拟合，最后做出只加 6,944 参数的 S8。",
+            "把 S8 拆开，看这 6,944 个参数到底在干什么。")
     y0 = p.y
     w1, w2, w3, w4, w5 = 240, 250, 230, 300, 240
     gap = (W_INNER - (w1 + w2 + w3 + w4 + w5)) // 4
@@ -662,6 +714,9 @@ def page_dhca_detail():
     p.title("DH-CA 内部拆解：主路原件原样直通，旁路只算一张有界的乘法权重表",
             "以 P3（层 16，64×80×80）为例；P4（层 19，128×40×40）结构相同、通道翻倍"
             "｜维度按 640 输入实算，参数量直读 runs/r2_eval/s8_param_ledger.csv")
+    p.guide("S8 只有 6,944 个参数，凭什么能起作用？",
+            "主路原样直通（零污染），只在 P3/P4 旁路用「实采深度 + 生成深度 + 洞掩码」算一张 0.75~1.25 的乘法打分表。",
+            "拿硬证据：换 5 次运气全胜，再把生成深度拔掉看它崩不崩。")
     y = p.y
     p.note(MARGIN, y, W_INNER,
            "<b>上轨 = 主路原件</b>（信息 0 丢失、形状不变）；<b>下轨 = 旁路打分器</b>"
@@ -759,6 +814,9 @@ def page_results():
     p.nav(5)
     p.title("战绩与铁证：5/5 种子全胜，且拔掉生成深度就崩",
             "对应底账 docs/02-模型缝合篇 三.13〜三.14｜表格全部直读 s8_5seed_pertest.csv / s8_5seed_extra.csv / s8_ablation.csv")
+    p.guide("结构长这样，但成不成要看数据说话。",
+            "5 个随机种子 5 次全胜（−10.03%，345:100，p=0.0779）；拔掉生成深度（nogen）一拔就暴跌 26.85%。",
+            "数字赢了还不够，论文还要看实际图效果和推理速度。")
     y0 = p.y
     left_w = 660
     right_x = MARGIN + left_w + 24
@@ -841,6 +899,9 @@ def page_visual():
     p.nav(6)
     p.title("效果与速度：难图误差腰斩，纯 GPU 单帧只慢 8%",
             "对应底账 docs/02-模型缝合篇 三.15｜图与速度数字分别直读 qualitative_picks.csv / fps_bench.csv")
+    p.guide("数字赢了，但导师和答辩要看图、要看跑得动跑不动。",
+            "4 张最难图的 K3 误差腰斩 51%~57%；纯 GPU 495 帧/秒，单帧只慢 0.15 毫秒。",
+            "还想继续提分？三条路（换骨干 / 加约束 / 扩数据）都试过了，下一看看它们为什么失败。")
     y0 = p.y
     left_w = 700
     right_x = MARGIN + left_w + 24
@@ -889,11 +950,14 @@ def page_visual():
 
 # ---------------------------------------------------------------- 第 8 页（R10~14 边界）
 
-def page_r10_14():
-    p = OPage("ov08", "08-泛化边界与鲁棒性压测（Round 10~14）")
+def page_r10_r11_r13():
+    p = OPage("ov08", "08-三条提分路都没走通（R10 跨骨干 / R11 几何约束 / R13 半监督）")
     p.nav(7)
-    p.title("封板：四条边界 + 一条正面鲁棒性，全部如实写进论文",
-            "对应底账 docs/00-一页看懂全实验.md 第五节｜数字直读 r10 / r11 / palm / semi / r14 五组 CSV")
+    p.title("想继续提分：换骨干、加骨架约束、用伪标签扩数据，三条路全都没走通",
+            "对应底账 docs/02-模型缝合篇 三.16〜三.18｜数字直读 r10 / r11 / semi 三组 CSV")
+    p.guide("主线赢了，但这套外挂只验证过 26 一代，训练图也只有 146 张。",
+            "R10 换 v8/v11、R11 加手骨架约束、R13 用伪标签扩数据 —— 三条提分路全部失败，原因各不相同。",
+            "最后看两个物理边界：手心为什么无效、实采深度被完全挖空时还能不能扛。")
 
     r10 = {(r["backbone"], r["kind"]): r for r in rows("r10_core_table.csv")}
     r11 = {(r["group"], r["kind"]): r for r in rows("r11_core_table.csv")}
@@ -981,22 +1045,106 @@ def page_r10_14():
                    "color": "green", "fs": 10}
 
     p.row([card_back, card_geo])
-    p.row([card_palm, card_semi])
-    p.full(card_stress["title"], card_stress["items"], "green", fs=10)
     p.row([
-        {"title": "不能说 #1：跨骨干通用",
-         "items": [("l", "R10 三骨干各 3 seed：v26 −11.23%、v8 +1.61%、v11 +17.25%（seed0 直接 0.045108）。只能写“面向 26 端到端无 DFL 架构”。")],
-         "color": "yellow", "fs": 10},
-        {"title": "不能说 #2：靠 Loss 或伪标签提点",
-         "items": [("l", "R11 几何 Loss 把 K0 压到 16.76 px，K3 却 +49.5%、总 NME +16.26%；R13 半监督 189 帧让 S8 反升 +6.32%。两条都不采纳。")],
-         "color": "yellow", "fs": 10},
-        {"title": "不能说 #3：手心也能救",
-         "items": [("l", "R12 手心 100 张：S8_full 0.133773 vs 4 通道全零基线 0.131942（+1.39%），推理期置零生成深度只动 −0.03%~+0.04% —— 旁路静默，不强读。")],
-         "color": "yellow", "fs": 10},
+        card_semi,
+        {"title": "三句话总结这三条路（答辩照着说）",
+         "items": [("l", "R10：外挂只有 26 代吃得进 —— v8 持平、v11 训崩，所以论文只写「26 代专属」。"),
+                   ("l", "R11：骨架约束把 K0 压到 16.76 px，但误差搬家到 K3，总 NME 反升 16.26% —— 不采纳。"),
+                   ("l", "R13：伪标签把 K0/K2 拉好、K3 却 +32.22% —— 教师在难图上一起错，学生照单全收。")],
+         "color": "plain", "fs": 10},
     ])
-    p.footer("docs/00-一页看懂全实验.md 第五节",
-             "R10~R14 全部零训练（复用封板权重）；协议 A 的 A_25/A_50/A_75 命中不满 89/89，"
-             "这几档 NME 不参与跨组排名，只在图里用空心点标出。")
+    p.full("这一页回答「为什么不继续往上堆」", [
+        ("t", ["想干嘛", "结果如何", "大白话为什么"],
+         [["R10 换个骨干（v8 / v11）", "?v8 +1.61%（134:133 持平）、v11 +17.25%（seed0 0.045108 训崩）",
+           "26 代没有 DFL（那个反复微调框边界的复杂分支），特征更干净，小外挂才接得住；v11 内部结构冲突直接崩"],
+          ["R11 加手骨架几何约束", "?K0 16.76 px（全项目最低），但 K3 50.33、K6 18.22，总 NME +16.26%",
+           "把好认的虎口和难认的手臂硬绑一起拉扯，误差只是从 K0 搬到 K3，没有变少"],
+          ["R13 用 5 个老模型挑伪标签扩数据", "?S8_Semi 相对 S8-full +6.32%，K3 +32.22%",
+           "教师看不清楚的 K3，投票投出来的也是错的；学生把错答案当标准教材学（确认偏误）"]]),
+    ], "plain")
+    p.footer("docs/02-模型缝合篇 三.16〜三.18",
+             "三组都严格对齐 E120 口径（120 轮跑满、patience 120、batch 4、imgsz 640、hsv 0、fliplr 0、mosaic 0）。")
+    return p
+
+
+def page_r12_r14_final():
+    p = OPage("ov09", "09-手心静音、空洞兜底与毕设价值（R12 / R14 / 收口）")
+    p.nav(8)
+    p.title("两个物理边界：手心平坦时它自动静音；实采深度被挖空时它真的顶上了",
+            "对应底账 docs/02-模型缝合篇 三.19〜三.20｜数字直读 palm / r14 两组 CSV")
+    p.guide("三条提分路封死，说明这套改进是有边界的，不是万能药。",
+            "R12 手心低落差场景旁路自动静音；R14 实采深度全清空时 S8 仍 228:39 碾压 nogen；最后回答「这毕设值不值」。",
+            "本册到此结束 —— 下一页位置留给论文：9 页图对应论文第 1~5 章的直接映射表在页面底部。")
+
+    palm = {(r["group"], r["kind"]): r for r in rows("palm_core_table.csv")}
+    agg14 = {(r["condition"], r["group"]): r for r in rows("r14_hole_stress_agg.csv")}
+    win14 = {(r["condition"], r["pair"]): r for r in rows("r14_hole_stress_winrate.csv")}
+    sens = [num(r["delta_pct"]) for r in rows("palm_sens.csv") if r["mode"] == "zerogen"]
+
+    pz, pf, pe = palm[("palm_zero_E120", "best")], palm[("palm_S8_full", "best")], palm[("palm_E120", "best")]
+    p.row([
+        {"title": "R12 手心（6 关键点、100 张跨人）：最好的方案是「根本不用深度」",
+         "items": [("t", ["组（best 3 seed）", "NME", "相对全零", "命中"],
+                    [["palm_zero_E120（第 4 路恒 0）", "!" + fmt(num(pz["mean"])), "—", "100/100"],
+                     ["palm_S8_full（DH-CA）", fmt(num(pf["mean"])), "?" + pct(num(pf["delta_vs_palm_zero_E120_pct"])), "100/100"],
+                     ["palm_E120（真实深度）", fmt(num(pe["mean"])), pct(num(pe["delta_vs_palm_zero_E120_pct"])), "100/100"]]),
+                   ("l", f"推理期把生成深度整路置零，6 组权重只变化 {min(sens):+.2f}%~{max(sens):+.2f}% —— "
+                         "旁路自适应静音，不硬灌噪声。")],
+         "color": "yellow", "fs": 10},
+        {"title": "为什么手心无效（一句人话）",
+         "items": [("l", "手背是「手悬在桌面上方」：手比桌面高 186mm，深度能直接切出轮廓；手心是「摊平在桌上」：几乎没有高度差。"),
+                   ("l", "手心 6 个点里，指尖 K1 错 193.5 px、食指根 K2 错 165.2 px —— 掌心纹理太像，深度帮不上忙。"),
+                   ("l", "所以不是模块坏了，是这块场景没有「深度可用」的物理条件。")],
+         "color": "grey", "fs": 10},
+    ])
+    stress_rows = []
+    for cond in ("A_0", "A_50", "A_100", "B_25", "B_50"):
+        e, s = agg14[(cond, "E120")], agg14[(cond, "S8-full")]
+        w = win14[(cond, "S8-full vs E120")]
+        stress_rows.append([cond, f"{num(e['hole_pct']):.2f}%", fmt(num(e["mean"])), "!" + fmt(num(s["mean"])),
+                            pct(num(w["delta_pct"])), f"{int(num(e['hits_min']))}~{int(num(e['hits_max']))}"])
+    used = p.image_at(MARGIN + 180, p.y, W_INNER - 360, FIG_DIR / "r14_hole_stress_curve.png",
+                      "随机丢点（A 协议）非单调：半残比全瞎更致命；框内连续块（B 协议）更贴近真实反光，全程 89/89")
+    p.y += used + 24
+    p.full("R14 空洞压测（0 训练，13 个封板权重 × 8 档）：A 协议非单调，B 协议全程稳", [
+        ("t", ["条件", "洞率", "E120", "S8-full", "逐图Δ", "E120 命中"], stress_rows),
+        ("l", f"实采全清空（A_100）时 S8-full 仍胜 S8-nogen {int(num(win14[('A_100', 'S8-full vs S8-nogen')]['wins']))}:"
+              f"{int(num(win14[('A_100', 'S8-full vs S8-nogen')]['loses']))}"
+              f"（{pct(num(win14[('A_100', 'S8-full vs S8-nogen')]['delta_pct']))}）—— 生成深度支路兜底。"),
+        ("l", "半残雪花（A_25/A_50/A_75）命中掉到 4~60/89：训练时没见过这种分布外噪声，比全清空还致命。"),
+    ], "plain")
+    p.row([
+        {"title": "能说的", "items": [
+            ("l", "DH-CA 的收益依赖「深度本身有落差」：手背 186mm，手心几乎共面。"),
+            ("l", "低落差场景下旁路自动贴恒等（置零几乎 0 变化），不制造噪声。"),
+            ("l", "连续块遮挡下全程领先 8~9%，实采全清空仍把 NME 压在 0.030858。"),
+        ], "color": "green", "fs": 10},
+        {"title": "不能说的", "items": [
+            ("l", "不能说「手心也证明有效」：相对全零基线 +1.39%，0/3 赢。"),
+            ("l", "不能说「手心失败 = 方法失败」：这是物理边界，不是实现问题。"),
+            ("l", "不能说「A 协议数字能当鲁棒性证明」：半残档命中不满 89/89，NME 不可比。"),
+        ], "color": "red", "fs": 10},
+    ])
+    p.full("收口：只验证手背、只测清边界，为什么依然是一份扎实的毕设", [
+        ("t", ["凭什么说扎实", "一句话依据"],
+         [["有对照、有多 seed", "5 个随机种子 5 次全胜；每组都配「数学等价对照」量噪声地板（id 组）"],
+          ["每个数字能指回 CSV", "全册数字由脚本现读 runs/r2_eval/*.csv；文档数字由 verify_doc_numbers.py 逐个核对"],
+          ["不只报好消息", "六种补洞失败、S7 过拟合、v8/v11 不通用、手心无效、伪标签带偏，全部写进论文边界"],
+          ["有一条真正面结论", "实采深度全清空时，生成深度支路仍能把误差压住（228:39，−21.38%）"]]),
+    ], "green")
+    p.full("第 1~9 页 → 论文第 1~5 章对应表（写论文时按这张搬）", [
+        ("t", ["图册页", "论文位置", "用来回答什么"],
+         [["第 1 页 全景地图", "第 1 章 绪论", "课题是什么、导师的两条质疑、创新点一句话"],
+          ["第 2 页 数据与基准", "第 3 章 数据与实验设置", "数据集怎么切、评价口径、为什么 E120 是尺子"],
+          ["第 3 页 补洞失败", "第 2 章 相关工作 / 第 4 章 探索", "为什么「直接在数据上补洞」这条常规路不通"],
+          ["第 4~5 页 S8 结构", "第 5 章 方法", "DH-CA 总览与模块细节（主路直通 × 旁路打分表）"],
+          ["第 6 页 铁证", "第 6 章 实验结果", "主结果 + 消融（id / nogen / open）+ 配对检验"],
+          ["第 7 页 效果与速度", "第 6 章 可视化与效率", "难图对比、注意力热力图、FPS"],
+          ["第 8 页 三条提分路", "第 7 章 讨论（边界一）", "跨骨干 / 监督信号 / 数据扩展都不通用"],
+          ["第 9 页 手心与空洞", "第 7 章 讨论（边界二）+ 第 8 章 结论", "物理场景边界 + 鲁棒性底线 + 价值总结"]]),
+    ], "plain")
+    p.footer("docs/00-一页看懂全实验.md 第五节 + docs/02-模型缝合篇 三.19〜三.20",
+             "R12 / R14 都是 0 训练、只读取封板权重；协议 A 的中间档命中不满 89/89，只在图里参考、不参与排名。")
     return p
 
 
@@ -1005,7 +1153,8 @@ def page_r10_14():
 
 def build_pages():
     return [page_map(), page_baseline(), page_data_conclusion(), page_arch(),
-            page_dhca_detail(), page_results(), page_visual(), page_r10_14()]
+            page_dhca_detail(), page_results(), page_visual(),
+            page_r10_r11_r13(), page_r12_r14_final()]
 
 
 def main() -> None:
