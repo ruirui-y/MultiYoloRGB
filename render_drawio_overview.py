@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
-r"""给人看的 7 页总览图册：docs/drawio/00-毕设全流程总览.drawio
+r"""给人看的 8 页总览图册：docs/drawio/00-毕设全流程总览.drawio
 
-01/02 两本是按开发时间线追加的审计流水账（保留不动），这本只有 7 页，
+01/02 两本是按开发时间线追加的审计流水账（保留不动），这本有 8 页，
 一页回答一个问题，给人类读者和答辩用：
 
   ① 全景地图 → ② 数据与基准 → ③ 为何不直接补洞 → ④ S8 宏观架构
-  → ⑤ DH-CA 内部拆解 → ⑥ 战绩与消融铁证 → ⑦ 效果与速度
+  → ⑤ DH-CA 内部拆解 → ⑥ 战绩与消融铁证 → ⑦ 效果与速度 → ⑧ 泛化边界与鲁棒性
 
 设计约束（架构师 2026-12-09 定）：
   · 每页顶部固定一条 7 步导航条，高亮当前页；
@@ -40,7 +40,7 @@ REPO = Path(__file__).resolve().parent
 W_PAGE = 1400          # 画布宽（架构师定的固定值）
 W_INNER = 1360         # 左右各留 20
 NAV_STEPS = ["① 全景地图", "② 数据与基准", "③ 为何不直接补洞", "④ S8 宏观架构",
-             "⑤ DH-CA 内部拆解", "⑥ 战绩与消融铁证", "⑦ 效果与速度"]
+             "⑤ DH-CA 内部拆解", "⑥ 战绩与消融铁证", "⑦ 效果与速度", "⑧ 泛化边界"]
 
 OUT = DRAWIO_DIR / "00-毕设全流程总览.drawio"
 HAND_R2 = REPO.parent / "Resource" / "hand_back" / "datasets" / "hand_r2"
@@ -344,11 +344,15 @@ def page_map():
         ("阶段三：方向 2 改结构",
          ["S5/S6/S7 探路：数学等价对照 + 均未取胜",
           f"做出轻量 S8 DH-CA：只加 {int(COST['S8-full']['params_delta']):,} 参数"]),
-        ("终点：三条硬结论",
+        ("阶段四：边界实测（R10~14）",
+         ["跨骨干：v26 −11.2% / v8 +1.6% / v11 +17.3%",
+          "几何 Loss、半监督、手心、空洞压测",
+          "四条边界全部如实记录，不再扩实验"]),
+        ("终点：封板（R14）",
          [f"5/5 种子全胜 {pct(S8_5_DELTA)}",
-          f"拔掉生成深度被打成 {FULL_VS_NOGEN[0]}:{FULL_VS_NOGEN[1]}",
+          f"实采全清空仍 {FULL_VS_NOGEN[0]}:{FULL_VS_NOGEN[1]}",
           f"{float(FPS[('S8-full', 'fp32')]['graph_fps']):.1f} FPS（纯 GPU）"]),
-    ], y=p.y, node_h=230)
+    ], y=p.y, node_h=248)
 
     p.y += 10
     d0_spread = float(COND[("D0", "26")]["spread_pct"])
@@ -363,6 +367,11 @@ def page_map():
         ["S5~S7", "通道缩放（等价对照）/ 零门控 / 深度掩码融合", "三组探路，都没有赢过 E120"],
         ["S8 (full/id/nogen/open)", "洞掩码坐标注意力 + 三组消融",
          f"full {fmt(S8_5)}（5 seed）；id 量噪声地板；nogen 拔生成深度；open 放幅度"],
+        ["R10 跨骨干", "v8 / v11 各 3 seed 重跑 DH-CA", "v26 −11.23%；v8 +1.61%；v11 +17.25% → 专属 26"],
+        ["R11 几何 Loss", "8 条骨段长度/方向约束（λ=0.69 / 2.42）", "K0 压到 16.76 px，但 K3 代价转移，总 NME +16.26%"],
+        ["R12 手心", "6 关键点跨人 100 张，3/4/5 通道各 3 seed", "S8 没打破空转；置零生成深度只动 ±0.04%"],
+        ["R13 半监督", "5 教师筛 189 帧（占训练集 56.4%）混入", "S8_Semi 反升 +6.32%，误差搬去无纹理的 K3"],
+        ["R14 空洞压测", "只退化第 4 路实采深度，8 档 × 13 权重", "协议 B 全程 89/89 稳赢 −8.4%/−8.9%；A_100 仍 228:39"],
     ]
     p.full("核心代号翻译表（答辩被问到时照这张念）", [
         ("t", ["代号", "一句话人话", "角色与结论"], code_rows),
@@ -814,7 +823,7 @@ def page_results():
          "items": [("l", f"在 89 帧跨人测试集上，5 个随机种子全部更低，均值 {fmt(E120_5)} → {fmt(S8_5)}（{pct(S8_5_DELTA)}），逐图 {int(EXTRA['best']['wins_s8'])}:{int(EXTRA['best']['losses_s8'])}。")],
          "color": "green", "fs": 10},
         {"title": "必须一起写的边界",
-         "items": [("l", f"配对 t 检验 p={float(PERTEST['best']['t_p']):.4f}、Wilcoxon p={float(PERTEST['best']['wilcoxon_p']):.4f}，没有达到 0.05；结论是“方向一致 + 幅度有限”，不是“显著超越”。")],
+         "items": [("l", f"配对 t 检验 p={float(PERTEST['best']['t_p']):.4f}、Wilcoxon p={float(PERTEST['best']['wilcoxon_p']):.4f}，没有达到 0.05；结论是“方向一致 + 幅度有限”，不是“显著超越”。另见第 8 页：换到 v8 只 +1.61%、换到 v11 反而 +17.25%，**不跨骨干通用**。")],
          "color": "yellow", "fs": 10},
         {"title": "换人测试集的意义",
          "items": [("l", "test 是另一个人拍的 89 帧（s5），不是同人相邻帧；配上 5 seed，才算回答了“是不是碰巧”。")],
@@ -878,11 +887,125 @@ def page_visual():
     return p
 
 
+# ---------------------------------------------------------------- 第 8 页（R10~14 边界）
+
+def page_r10_14():
+    p = OPage("ov08", "08-泛化边界与鲁棒性压测（Round 10~14）")
+    p.nav(7)
+    p.title("封板：四条边界 + 一条正面鲁棒性，全部如实写进论文",
+            "对应底账 docs/00-一页看懂全实验.md 第五节｜数字直读 r10 / r11 / palm / semi / r14 五组 CSV")
+
+    r10 = {(r["backbone"], r["kind"]): r for r in rows("r10_core_table.csv")}
+    r11 = {(r["group"], r["kind"]): r for r in rows("r11_core_table.csv")}
+    palm = {(r["group"], r["kind"]): r for r in rows("palm_core_table.csv")}
+    semi = {(r["group"], r["kind"]): r for r in rows("semi_core_table.csv")}
+    agg14 = {(r["condition"], r["group"]): r for r in rows("r14_hole_stress_agg.csv")}
+    win14 = {(r["condition"], r["pair"]): r for r in rows("r14_hole_stress_winrate.csv")}
+    kp11 = {(r["group"], r["kind"]): r for r in rows("r11_keypoints.csv")}
+    kpsemi = {(r["pair"], r["keypoint"]): r for r in rows("semi_keypoints.csv") if r["kind"] == "best"}
+    sens = [num(r["delta_pct"]) for r in rows("palm_sens.csv") if r["mode"] == "zerogen"]
+
+    # ① 跨骨干
+    back_rows = [["v26n-pose", fmt(num(CORE["E120"]["best_mean"])), fmt(num(CORE["S8-full"]["best_mean"])),
+                  "!" + pct(S8_5_DELTA), "5 seed 全胜"]]
+    for bb, label in (("v8", "v8n-pose"), ("v11", "v11n-pose")):
+        row = r10[(bb, "best")]
+        back_rows.append([label, fmt(num(row["e120_mean"])), fmt(num(row["s8_mean"])),
+                          "?" + pct(num(row["delta_pct_mean"])),
+                          f"{int(num(row['img_win']))}:{int(num(row['img_lose']))}"])
+    card_back = {"title": "① 跨骨干（R10）：DH-CA 绑在 26 的端到端架构上",
+                 "items": [("t", ["骨干", "E120", "S8", "Δ", "逐图"], back_rows),
+                           ("l", "v11 seed0 的 best 直接 0.045108（E120 同 seed 0.032496）——"
+                                 "三个 seed 方向 −9.3% / +23.2% / +38.8%，等于训崩。")],
+                 "color": "yellow", "fs": 10}
+
+    # ② 几何 Loss
+    geo = r11[("S8+Geo_low", "best")]
+    k8, kg = kp11[("S8-full", "best")], kp11[("S8+Geo_low", "best")]
+    geo_rows = [
+        ["S8-full", fmt(num(CORE["S8-full"]["best_mean"])), "—",
+         f"{num(k8['k0_mean']):.2f}", f"{num(k8['k3_mean']):.2f}", f"{num(k8['k6_mean']):.2f}"],
+        ["S8+Geo_low", "!" + fmt(num(geo["mean"])), "?" + pct(num(geo["delta_vs_S8-full_pct"])),
+         "!" + f"{num(kg['k0_mean']):.2f}", f"{num(kg['k3_mean']):.2f}", "?" + f"{num(kg['k6_mean']):.2f}"],
+    ]
+    card_geo = {"title": "② 几何拓扑 Loss（R11）：K0 压到全项目最低，代价转移给 K3",
+                "items": [("t", ["组", "NME", "相对 S8-full", "K0", "K3", "K6"], geo_rows),
+                          ("l", "λ=0.69 的 low 档 0/3 赢；K0 16.76 px 是全项目最低，但 K3 +2.2%、K6 +49.5%，"
+                                "总 NME 反升 16.26% —— 论文报总 NME，不采纳。")],
+                "color": "yellow", "fs": 10}
+
+    # ③ 手心
+    pz, pf, pe = palm[("palm_zero_E120", "best")], palm[("palm_S8_full", "best")], palm[("palm_E120", "best")]
+    palm_rows = [
+        ["palm_zero_E120（4 通道恒 0）", fmt(num(pz["mean"])), "—", "100/100"],
+        ["palm_S8_full（DH-CA）", fmt(num(pf["mean"])), "?" + pct(num(pf["delta_vs_palm_zero_E120_pct"])), "100/100"],
+        ["palm_E120（真实深度）", fmt(num(pe["mean"])), pct(num(pe["delta_vs_palm_zero_E120_pct"])), "100/100"],
+    ]
+    card_palm = {"title": "③ 手心跨人（R12）：低落差场景，旁路自适应静默",
+                 "items": [("t", ["组（best 3 seed）", "NME", "相对全零基线", "命中"], palm_rows),
+                           ("l", f"推理期置零生成深度，6 组权重只变化 {min(sens):+.2f}%~{max(sens):+.2f}%，"
+                                 "α 门控贴着初值不动；不制造噪声，也救不了。")],
+                 "color": "yellow", "fs": 10}
+
+    # ④ 半监督
+    se, ss = semi[("E120_Semi", "best")], semi[("S8_Semi", "best")]
+    semi_rows = [
+        ["E120_Semi", fmt(num(se["mean"])), pct(num(se["delta_vs_E120_mean_pct"])),
+         f"{num(kpsemi[('S8_Semi vs E120_Semi', 'K3')]['b_mean']):.2f}"],
+        ["S8_Semi", "!" + fmt(num(ss["mean"])), "?" + fmt(num(ss["mean"]) / num(CORE["S8-full"]["best_mean"]) * 100 - 100) + "%",
+         "?" + f"{num(kpsemi[('S8_Semi vs S8-full', 'K3')]['a_mean']):.2f}"],
+    ]
+    card_semi = {"title": "④ 半监督伪标签（R13）：189 帧混进来，误差搬去 K3",
+                 "items": [("t", ["组（best）", "NME", "相对同结构基线", "K3(px)"], semi_rows),
+                           ("l", "5 教师筛 189 帧（s7/s9/s11），占训练集 56.4%；S8_Semi 反而比 S8-full 差 6.32%，"
+                                 "K3 +32.22% —— 教师与学生同一批弱纹理帧上一起错（确认偏误），不采纳。")],
+                 "color": "yellow", "fs": 10}
+
+    # ⑤ 空洞压测
+    stress_rows = []
+    for cond in ("A_0", "A_50", "A_100"):
+        e, s = agg14[(cond, "E120")], agg14[(cond, "S8-full")]
+        w = win14[(cond, "S8-full vs E120")]
+        stress_rows.append([cond, f"{num(e['hole_pct']):.2f}%", fmt(num(e["mean"])), "!" + fmt(num(s["mean"])),
+                            pct(num(w["delta_pct"])),
+                            f"{int(num(e['hits_min']))}~{int(num(e['hits_max']))}"])
+    card_stress = {"title": "⑤ 实采空洞压测（R14）：半残比全瞎更致命，生成深度支路全档兜底",
+                   "items": [("t", ["条件", "空洞率", "E120", "S8-full", "逐图Δ", "E120 命中"], stress_rows),
+                             ("l", f"协议 B（框内连续块，更贴近反光）：B_25 {pct(num(win14[('B_25', 'S8-full vs E120')]['delta_pct']))}"
+                                   f"（{int(num(win14[('B_25', 'S8-full vs E120')]['wins']))}:{int(num(win14[('B_25', 'S8-full vs E120')]['loses']))}）、"
+                                   f"B_50 {pct(num(win14[('B_50', 'S8-full vs E120')]['delta_pct']))}"
+                                   f"（{int(num(win14[('B_50', 'S8-full vs E120')]['wins']))}:{int(num(win14[('B_50', 'S8-full vs E120')]['loses']))}），全程 89/89。"
+                                   f"实采全清空（A_100）时 S8-full 仍胜 S8-nogen {int(num(win14[('A_100', 'S8-full vs S8-nogen')]['wins']))}:"
+                                   f"{int(num(win14[('A_100', 'S8-full vs S8-nogen')]['loses']))}"
+                                   f"（{pct(num(win14[('A_100', 'S8-full vs S8-nogen')]['delta_pct']))}），全 8 档领先 14%~30%。")],
+                   "color": "green", "fs": 10}
+
+    p.row([card_back, card_geo])
+    p.row([card_palm, card_semi])
+    p.full(card_stress["title"], card_stress["items"], "green", fs=10)
+    p.row([
+        {"title": "不能说 #1：跨骨干通用",
+         "items": [("l", "R10 三骨干各 3 seed：v26 −11.23%、v8 +1.61%、v11 +17.25%（seed0 直接 0.045108）。只能写“面向 26 端到端无 DFL 架构”。")],
+         "color": "yellow", "fs": 10},
+        {"title": "不能说 #2：靠 Loss 或伪标签提点",
+         "items": [("l", "R11 几何 Loss 把 K0 压到 16.76 px，K3 却 +49.5%、总 NME +16.26%；R13 半监督 189 帧让 S8 反升 +6.32%。两条都不采纳。")],
+         "color": "yellow", "fs": 10},
+        {"title": "不能说 #3：手心也能救",
+         "items": [("l", "R12 手心 100 张：S8_full 0.133773 vs 4 通道全零基线 0.131942（+1.39%），推理期置零生成深度只动 −0.03%~+0.04% —— 旁路静默，不强读。")],
+         "color": "yellow", "fs": 10},
+    ])
+    p.footer("docs/00-一页看懂全实验.md 第五节",
+             "R10~R14 全部零训练（复用封板权重）；协议 A 的 A_25/A_50/A_75 命中不满 89/89，"
+             "这几档 NME 不参与跨组排名，只在图里用空心点标出。")
+    return p
+
+
+
 # ---------------------------------------------------------------- 主流程
 
 def build_pages():
     return [page_map(), page_baseline(), page_data_conclusion(), page_arch(),
-            page_dhca_detail(), page_results(), page_visual()]
+            page_dhca_detail(), page_results(), page_visual(), page_r10_14()]
 
 
 def main() -> None:
