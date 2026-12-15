@@ -9,7 +9,7 @@ GUI 适合"划分数据集"（选目录、点按钮），但批量跑多个权�
 --------------------------------------------------
     matched : bbox IoU >= 0.50（取 IoU 最大的预测实例）
     NME     : 每个 visibility>0 的关键点 → |pred-gt| / GT框对角线，再取平均
-    分母    : 测试集全部图片（公共集全量口径）
+    分母    : 命中率按全部评测图；NME 只平均命中图，各点只平均有效值
     conf=0.05   imgsz=640
     （0.001 为历史值：会让输出框数异常的模型吐出大量 conf<0.005 的噪音框，
       而"取 IoU 最大"会被这些框带偏 → 见 runs/conf_sweep 的扫描结果）
@@ -115,8 +115,8 @@ def parse_args() -> argparse.Namespace:
                    help="权重目录（自动收集其中所有 .pt），默认 train_weight")
     p.add_argument("--weights", nargs="+", default=None,
                    help="显式指定权重（覆盖 --weights-dir）")
-    p.add_argument("--split", default="test", choices=["test"],
-                   help="评估哪个 split，目前仅 test")
+    p.add_argument("--split", default="test", choices=["test", "val"],
+                   help="验证集用 val 并指定新的输出目录，默认仍为 test")
     p.add_argument("--match-iou", type=float, default=0.50, help="命中判定 IoU，默认 0.50")
     p.add_argument("--conf", type=float, default=0.05,
                    help="推理置信度，默认 0.05（0.001 会引入大量噪音框，"
@@ -125,9 +125,12 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--kpt", type=int, default=KEYPOINT_COUNT,
                    help=f"关键点个数，默认 {KEYPOINT_COUNT}（手背 7 点）；手心是 6 点，"
                         "必须显式传 6，否则 K6 列会全空")
-    p.add_argument("--output-dir", default=str(_REPO / "runs" / "test_all"),
-                   help="结果输出目录，默认 runs/test_all")
-    return p.parse_args()
+    p.add_argument("--output-dir", help="结果输出目录，test 默认 runs/test_all")
+    args = p.parse_args()
+    if args.split == "val" and not args.output_dir:
+        p.error("val 必须显式指定 --output-dir，避免覆盖历史测试")
+    args.output_dir = args.output_dir or str(_REPO / "runs" / "test_all")
+    return args
 
 
 # ============================================================
@@ -181,8 +184,7 @@ def main() -> None:
     split = args.split
 
     print("=" * 100)
-    print("统一测试（所有训练权重 × 同一公共测试集）")
-    print(f"测试集   : {root}")
+    print(f"统一评测 : {root} / {split}")
     print(f"权重目录 : {weights_dir}")
     print(f"输出目录 : {out_dir}")
     print(f"口径     : IoU >= {args.match_iou}   conf={args.conf}   imgsz={args.imgsz}   "
@@ -204,7 +206,10 @@ def main() -> None:
         print(f"[STOP] 没有找到权重：{weights_dir}")
         return
 
-    # ---- 2. 收集测试图片 ----
+    if split == "val" and len({w.stem for w in weight_paths}) != len(weight_paths):
+        raise ValueError("权重同名会覆盖逐图列，请分目录评测")
+
+    # ---- 2. 收集评测图片 ----
     rgb_map = stem_map(root / "rgb" / "images" / split)
     rgbd_map = stem_map(root / "rgbd" / "images" / split)
     if not rgb_map and not rgbd_map:
@@ -222,7 +227,7 @@ def main() -> None:
         print(f"[STOP] 找不到标签目录：{root}\\rgb\\labels\\{split}")
         return
 
-    print(f"测试图片 : rgb={len(rgb_map)}，rgbd={len(rgbd_map)}，可用 stem={len(stems)}")
+    print(f"评测图片 : rgb={len(rgb_map)}，rgbd={len(rgbd_map)}，可用 stem={len(stems)}")
     print(f"标签目录 : {label_dir}")
 
     # ---- 3. 加载模型（按通道选图源）----
@@ -231,6 +236,8 @@ def main() -> None:
         try:
             model, channels, head = load_model(weights)
         except Exception as exc:  # noqa: BLE001
+            if split == "val":
+                raise
             print(f"[跳过] {weights.name} 加载失败: {type(exc).__name__}: {exc}")
             continue
         if channels == 3 and not rgb_map:
@@ -243,6 +250,8 @@ def main() -> None:
                        "channels": channels, "head": head})
         print(f"已加载: {weights.stem:22s} {channels}ch   head={head}")
 
+    if split == "val" and len(models) != len(weight_paths):
+        raise ValueError("验证集缺少权重所需的图像通道")
     if not models:
         print("[STOP] 没有可用的权重")
         return
@@ -252,6 +261,8 @@ def main() -> None:
     for index, stem in enumerate(stems, start=1):
         label_path = label_dir / f"{stem}.txt"
         if not label_path.is_file():
+            if split == "val":
+                raise FileNotFoundError(label_path)
             continue
         row: dict[str, Any] = {"image": stem}
         for item in models:
@@ -269,6 +280,8 @@ def main() -> None:
                 image = read_image(image_path, item["channels"])
                 height, width = image.shape[:2]
                 gt = ev.load_pose_label(label_path, width, height)
+                if split == "val" and (image.shape[2] != item["channels"] or len(gt["keypoints"]) != KEYPOINT_COUNT):
+                    raise ValueError(f"通道数或标注点数不符：{image_path}")
                 started = time.perf_counter()
                 result = ev.run_pose_model(item["model"], image, args.conf, args.imgsz)
                 elapsed_ms = (time.perf_counter() - started) * 1000.0
@@ -287,6 +300,8 @@ def main() -> None:
                 for k, value in enumerate(pixel_errors):
                     row[f"{name}_k{k}_px"] = None if value is None else round(float(value), 4)
             except Exception as exc:  # noqa: BLE001
+                if split == "val":
+                    raise
                 print(f"  [跳过] {stem} / {name}: {type(exc).__name__}: {exc}")
                 row[f"{name}_matched"] = False
                 row[f"{name}_iou"] = 0.0
@@ -303,7 +318,7 @@ def main() -> None:
         return
 
     # ---- 5. 写 per_image ----
-    out_dir.mkdir(parents=True, exist_ok=True)
+    out_dir.mkdir(parents=True, exist_ok=split == "test")
     fieldnames: list[str] = ["image"]
     for item in models:
         name = item["name"]
@@ -316,7 +331,7 @@ def main() -> None:
         writer.writeheader()
         writer.writerows(rows)
 
-    # ---- 6. 汇总（分母 = 测试集全部图片，公共集全量口径）----
+    # ---- 6. 命中率按全量图，误差只统计非空值 ----
     summary: list[dict[str, Any]] = []
     for item in models:
         name = item["name"]
@@ -358,7 +373,7 @@ def main() -> None:
 
     # ---- 7. 终端对比表 ----
     print("\n" + "=" * 100)
-    print(f"对比表（测试集 = {root.name}/{split}，共 {len(rows)} 张，NME 分母 = 全部图片）")
+    print(f"对比表（{root.name}/{split}，共 {len(rows)} 张，NME 仅统计命中图）")
     print("=" * 100)
     print(f"{'模型':24s} {'通道':>4s} {'命中':>10s} {'NME':>10s} {'平均耗时':>10s}")
     for e in summary:
@@ -367,7 +382,7 @@ def main() -> None:
         print(f"{e['model']:24s} {str(e['channels']) + 'ch':>4s} "
               f"{e['matched']:>4d}/{e['total']:<5d} {nme_text:>10s} {ms_text:>10s}")
 
-    print(f"\nK0~K6 平均像素误差（分母 = 全部图片）：")
+    print(f"\nK0~K{KEYPOINT_COUNT - 1} 平均像素误差（各点只计有效值）：")
     print(f"{'模型':24s} " + " ".join(f"{'K' + str(k):>8s}" for k in range(KEYPOINT_COUNT)))
     for e in summary:
         cells = " ".join(
@@ -379,11 +394,10 @@ def main() -> None:
     # ---- 8. 一致性提醒 ----
     incomplete = [e for e in summary if e["matched"] < e["total"]]
     if incomplete:
-        print("\n[警告] 以下模型在测试集上有未命中的图片 —— 它们的 NME 不是在"
+        print(f"\n[警告] 以下模型在 {split} 上有未命中的图片 —— 它们的 NME 不是在"
               "「全部图片」上算的，与其他模型不可直接比较：")
         for e in incomplete:
-            print(f"        - {e['model']}: 命中 {e['matched']}/{e['total']}"
-                  f"（若要严格对比，请把该权重纳入公共测试集筛选后重跑）")
+            print(f"        - {e['model']}: 命中 {e['matched']}/{e['total']}")
 
     print(f"\n结果文件:\n  {per_image}\n  {summary_csv}\n  {out_dir / 'run_config.json'}")
 
