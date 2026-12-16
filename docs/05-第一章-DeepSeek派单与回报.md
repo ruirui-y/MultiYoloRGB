@@ -977,7 +977,33 @@
 
 | 标识 | 组 | 权重 | NME 均值±样本标准差 | 命中 | 有效点 | 相对 early | 相对 rgb |
 |---|---|---|---|---|---|---|---|
+| A04结果 | rgb_v8_hand | best | 0.011577±0.002359 | 90/90 | 630/630 | — | — |
+| A04结果 | rgb_v8_hand | last | 0.008061±0.000511 | 90/90 | 630/630 | — | — |
+
+**A04-P `rgb_v8_hand`（第 01 组 / 32，rgb 纯彩色基线；v8（YOLOv8n-pose）×手背 hand_r2（146/30/89））｜2026-12-16T09:55–10:40｜授权范围：A04-U + A04-P 首组**
+
+- A04-U：`verify_ch1_numbers.py` 退出 0（05 A02.1 8 行、A03 24 行、06 两表 4 行核对通过；范围不含散文指标、图册、历史权重指纹）；`collect_a04.py plan` 退出 0（32 组名与 05 表逐行一致）；`test_a04_units.py` 退出 0（`A04 PASS 32 / 32`，含 4 张真实 PNG 路径核对与 `runs/a04/admission.json`）。日志 `runs/a04_logs/u1_verify.log`、`u2_plan.log`、`u3_units.log`（Tee 落盘为 UTF-16，中文经控制台码页有乱码，退出码与 PASS 行可核）。
+- 计算：训练 3/3，评测 6/6。`collect_a04.py run rgb_v8_hand` 退出码 0，一次过，无重试、无报错；`report rgb_v8_hand` 退出码 0。
+- 起点与数据：官方三通道 `weights\yolov8n-pose.pt`（input.json start_md5 `fce9c3a4…`）；数据 `hand_back\datasets\hand_r2\rgbd\data_rgbd.yaml`（yaml_md5 `63767fec…`）。训练日志含 `[A04] v8 rgb 外部 BGRD，主干 3 新增参数 0`：外部四通道 PNG、主干内部三通道，同时成立。
+- 配置核对（三 seed 全过）：args.yaml epochs=120 / patience=120 / batch=4 / seed={0,1,2} / fliplr=0.0；`results.csv` 连续 1–120 轮；val/run_config.json split=val、total_images=30、两份权重 channels=4。
+- 目录与日志：`runs/a04/rgb_v8_hand/s0|s1|s2/train`、`.../val`；`sN.train.log`、`sN.val.log`；指纹 `sN/input.json`、`trained.json`、`accepted.csv`、`group.csv`、`progress.jsonl`；控制台 `runs/a04_logs/p_rgb_v8_hand.run.log`、`p_rgb_v8_hand.report.log`；配置核对 `p_rgb_v8_hand.config_check.log`。
+
+| seed | kind | NME | 命中 | 有效点 | md5 |
+|---|---|---|---|---|---|
+| 0 | best | 0.013140 | 30/30 | 210/210 | `f7436395…` |
+| 0 | last | 0.008263 | 30/30 | 210/210 | `3c39b9bc…` |
+| 1 | best | 0.008863 | 30/30 | 210/210 | `5f17e3a8…` |
+| 1 | last | 0.008441 | 30/30 | 210/210 | `1412b2e3…` |
+| 2 | best | 0.012726 | 30/30 | 210/210 | `29ae5b6f…` |
+| 2 | last | 0.007480 | 30/30 | 210/210 | `7f1ca042…` |
+
+- 组均值±样本标准差（best）：0.011577±0.002359（90/90 命中、630/630 有效点）；（last）：0.008061±0.000511（90/90、630/630）。
+- 耗时：单 seed 训练 869.4/878.3/861.4 秒，评测 8.7/7.7/7.8 秒。
+- 纯彩色基线无组内配对对照（表中「相对 early / 相对 rgb」为 `—`）。
+- 异常：无报错。下一步：待 GPT 验收；A04-B 与 A04-S 未授权，未执行。测试集未推理。
 
 ### A04 验收｜GPT 追加
 
-待原始产物。框架写入不计为实验完成。
+2026-12-16｜U、P 通过。`runs/a04_logs/u3_units.log` 第 119 行为 `A04 PASS 32 / 32`。三个训练日志第 35 行均为外部 BGRD、主干 3。每次训练连续 1–120 轮，独立评测均为 val。逐图重算 3×30 帧的 best、last，与上表六条记录一致，六份权重 MD5 与各自 `accepted.csv` 一致。无需重训。图册第四页“待 GPT 验收”是执行端交接时的状态。
+
+执行端聊天摘要的逐种子值作废。按 seed 0/1/2，消息中的 best 为 0.012943 / 0.012639 / 0.009150，last 为 0.007612 / 0.008532 / 0.008039，六项均与逐图表不符，来源未查明。消息中两项组均值与标准差正确。后续逐种子数字直接从对应 `accepted.csv` 提取，逐项核对再汇报。B、S 尚未启动。
