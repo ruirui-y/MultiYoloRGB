@@ -913,3 +913,71 @@
 效果未达标。best、last 均仅 seed 1 改善，保留完整结果。`verify_doc_numbers.py` 的 DOC_FILES 未含 05、06，旧文档的 1696 个数字和 39 项指纹检查不能证明本节正确。
 
 交接进度为 1/24 组、3/72 次训练、6/144 条验证记录。建议 Mars 授权 A03-B 第 02–24 组及最终汇总，从 `p3_v8_abd` 开始。无需重跑 U/P。每组记录后按获准范围继续，遇异常按 00 停止。禁止测试集推理。
+
+#### 2026-12-16｜A03-B 全批验收，以下取代首组进度
+
+24/24 组、72/72 次训练、144/144 条验证记录。核对各组 `sN/train/results.csv` 的 1–120 轮，按候选和 A02.1 同名帧的 `per_image.csv` 复算 48 行配对。3600 图次全命中，逐点误差字段齐全。核对逐种子均值、组变化率、候选样本标准差与胜数，按原规则仅 `p4_v8_abd` 两行达标。详见 [06 全批分析](06-第一章-A03结构筛选.md#L84)。未独立复核全批权重文件哈希或图册排版。
+
+保留原回报，修订如下。两种检查点共享三个种子。`all_v8_abd` 两行也是 3/3 胜，但波动增大。s5 仅用于手背，腹部不得拿它复验。当前冻结本批验证记录，不启动测试集、补种子、D2–D5 或新结构。旧校验脚本仍未覆盖本篇和 06。
+
+## A04｜彩色与深度分流，按 Mars 指定范围启动
+
+先读本文 00 和 [07](07-第一章-A04彩色与深度分流.md)。本节是执行说明，写好不代表已授权。工作目录 MultiYoloRGB，使用本仓 `.venv`，前台串行，每条检查退出码。保留命令、时间和原始输出。不得自行改代码、覆盖旧产物、读测试集做推理、提交或推送。出错保留完整报错、目录、日志与现场，停止回报。A03 已完成，不再运行。
+
+### A04-U｜准入检查，零训练
+
+```powershell
+.venv\Scripts\python.exe -u verify_ch1_numbers.py
+.venv\Scripts\python.exe -u collect_a04.py plan
+.venv\Scripts\python.exe -u test_a04_units.py
+```
+
+第一条核对 05 的 A02.1 八行与 A03 二十四行汇总、06 两表四行。第二条核对下表 32 个组名。第三条用 CPU 检查真实 PNG 样本和合成输入，须退出 0、有 `A04 PASS 32 / 32` 及 `runs/a04/admission.json`。保存三个命令的完整输出到独立新日志。没有启动 GPU 训练，也未覆盖完整训练加载器。仅授权 U 则到此停。
+
+### A04-P｜首组 rgb_v8_hand，3 次训练、6 条 val 记录
+
+通过 U 且获首组授权后，确认 `runs/a04/rgb_v8_hand` 尚不存在。先执行 run，成功再执行 report。每条命令单独执行。
+
+```powershell
+.venv\Scripts\python.exe -u collect_a04.py run rgb_v8_hand
+.venv\Scripts\python.exe collect_a04.py report rgb_v8_hand
+```
+
+检查 `s0` 至 `s2` 的 `train/args.yaml` 指向 hand_r2 的 rgbd YAML，官方三通道起点，训练日志有 A04 主干 3，`train/results.csv` 为连续 120 轮，`val/run_config.json` 的 split=val、两个权重 channels=4。主干三通道与外部四通道同时成立才通过。检查每次 30 帧、210 个标注有效点，漏检保留。纯彩色基线没有组内配对文件。追加回报和图册，随后执行下方逐组校验。仅授权 P 则到此停。
+
+### A04-B｜第 02–32 组，共 93 次训练、186 条验证记录
+
+获授权后逐行从左到右，将 P 中两条命令末尾的组名替换成目标组名。第 01 组计入全批，不重复。每完成一组先记录，再进入下一组。负结果照常保留。每组 seed 0、1、2，分别独立训练 120 轮，验证 best、last。两部位的配方与验收规则见 07 第四节。
+
+| 序号 | v8 手背 | v8 腹部 | v11 手背 | v11 腹部 |
+|---|---|---|---|---|
+| 01–04 | rgb_v8_hand | rgb_v8_abd | rgb_v11_hand | rgb_v11_abd |
+| 05–08 | early_v8_hand | early_v8_abd | early_v11_hand | early_v11_abd |
+| 09–12 | p4_v8_hand | p4_v8_abd | p4_v11_hand | p4_v11_abd |
+| 13–16 | gray4_v8_hand | gray4_v8_abd | gray4_v11_hand | gray4_v11_abd |
+| 17–20 | p3_v8_hand | p3_v8_abd | p3_v11_hand | p3_v11_abd |
+| 21–24 | p5_v8_hand | p5_v8_abd | p5_v11_hand | p5_v11_abd |
+| 25–28 | all_v8_hand | all_v8_abd | all_v11_hand | all_v11_abd |
+| 29–32 | gate_v8_hand | gate_v8_abd | gate_v11_hand | gate_v11_abd |
+
+### 每组回报与中断处理
+
+1. 在本节末尾执行回报处按 00 追加授权范围、进度、环境、指纹、实际目录、耗时和逐种子明细。把 report 打印的两条 `A04结果` 行原样追加到本篇汇总表。每种检查点一行，缺少直接对照显示 `—`，命中不齐写“不可排名”。灰度组额外从 `gray4_*/pairs.csv` 抄录 P4 相对亮度的结果，gate 同样记录相对 all 的变化。
+2. 更新图册 04 第四页 `A04-彩色与深度分流` 的进度和结果。每组写完 05 后、下一组开始前执行 `.venv\Scripts\python.exe verify_ch1_numbers.py --a04`。此命令复核全部已完成组和 05 的对应行，遇半截目录会停止。07 由指挥端验收时同步。
+3. `runs/a04/<组>/progress.jsonl` 记录命令和状态。`sN.train.log`、`sN.val.log` 是原始日志。`sN/input.json` 为配置与指纹，`trained.json` 表示两份权重均回读，`accepted.csv` 为逐种子的两条核对记录。`group.csv` 表示该组三个种子都已核对。以文件和回报交叉确认，先确认原进程退出。
+4. 获准恢复时，正常种子边界可用 `.venv\Scripts\python.exe collect_a04.py continue <组名>`。它核对已完成种子，可从已回读且未评测的权重开始，或启动下一个未动的种子。半截训练、残余评测日志、指纹冲突、已有组表或部分汇总须保留现场交回。报告缺失但组表完整时只补 report 和记录。
+
+### A04-S｜全批汇总，需 32 组齐且已获授权
+
+只执行一次 `.venv\Scripts\python.exe collect_a04.py summary`。`runs/a04/summary/` 应有 runs.csv 192 行、groups.csv 64 行、pairs.csv 120 行、screen.csv 10 行（不计表头）。校验和验收时不再次生成。指挥端把 05 的 64 行同步到 07 后，获验证授权再执行 `.venv\Scripts\python.exe verify_ch1_numbers.py --final`。汇报双基准、未排名项和异常，留待验收。禁止自行切换下一轮。
+
+### A04 执行回报｜DeepSeek 追加
+
+初始状态 0/32 组，0/96 次训练，0/192 条验证记录。U 未运行。
+
+| 标识 | 组 | 权重 | NME 均值±样本标准差 | 命中 | 有效点 | 相对 early | 相对 rgb |
+|---|---|---|---|---|---|---|---|
+
+### A04 验收｜GPT 追加
+
+待原始产物。框架写入不计为实验完成。
