@@ -67,10 +67,12 @@ def save(path, rows):
         writer.writerows(rows)
 
 
-def collect(group, seed, visible):
+def collect(group, seed, visible, *, folder=None, weights_dir=None):
+    # A03 显式传自己的结果和权重目录，共用逐图验收，不改 A02.1 默认路径。
     part, net, mode = group.split('_')
     root, count, points = DATA[part]
-    folder = OUT / group / f's{seed}'
+    if folder is None:
+        folder = OUT / group / f's{seed}'
     config = json.loads((folder / 'run_config.json').read_text(encoding='utf-8'))
     expected = dict(split='val', total_images=count, imgsz=640, conf=0.05, match_iou=0.50)
     if Path(config['dataset_root']).resolve() != root.resolve() or any(config[k] != v for k, v in expected.items()):
@@ -82,7 +84,7 @@ def collect(group, seed, visible):
     if [r['model'] for r in summary] != list(KINDS) or len(config['weights']) != 2:
         raise ValueError(f'{folder} 必须同时有 best 和 last')
     for kind, item, weight in zip(KINDS, summary, config['weights']):
-        path = checkpoint(group, seed, kind)
+        path = checkpoint(group, seed, kind) if weights_dir is None else weights_dir / f'{kind}.pt'
         if Path(weight['path']) != path or weight['name'] != kind or weight['channels'] != len(mode):
             raise ValueError(f'{folder} 权重来源或通道不符：{weight}')
         hits = [r for r in images if r[f'{kind}_matched'] == 'True']
