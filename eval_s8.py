@@ -89,14 +89,16 @@ def apply_roots(real_images=None, gen_images=None, labels_root=None, kpt=None) -
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="S8 DH-CA 5 通道评测")
     p.add_argument("--weights", required=True, nargs="+", help="一个或多个 S8 checkpoint .pt")
-    p.add_argument("--split", default="test", choices=["test"])
+    p.add_argument("--split", default="test", choices=["val", "test"])
+    p.add_argument("--expected-count", type=int)
+    p.add_argument("--expect-mode", choices=["full", "nogen"])
     p.add_argument("--conf", type=float, default=0.05)
     p.add_argument("--imgsz", type=int, default=640)
     p.add_argument("--match-iou", type=float, default=0.50)
     p.add_argument("--output-dir", required=True)
     p.add_argument("--attn-stats", action="store_true",
                    help="额外统计层 16/19 的 0.25*tanh(alpha) 终值（确认注意力在工作）")
-    # 第 12 轮加的四项：不传就是 hand_r2 / 7 点，手背历史结果不受影响
+    # 可切换实采图、第五路深度图和标签根目录；不传时沿用手背默认数据。
     p.add_argument("--real-images", default=None, help="实采 4 通道图根目录（默认 hand_r2）")
     p.add_argument("--gen-images", default=None, help="生成深度 4 通道图根目录（默认 hand_r2_fuse）")
     p.add_argument("--labels-root", default=None, help="标签根目录（默认 hand_r2/rgb/labels）")
@@ -106,6 +108,21 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--zero-gen", action="store_true",
                    help="推理期把生成深度通道置零（敏感度检查）")
     return p.parse_args()
+
+
+def paired_stems(real, extra, labels, split, expected=None):
+    """按文件名核对三份名单，避免缺图时分母跟着缩小。"""
+    def names(root, suffix):
+        return {p.stem for p in (root / split).iterdir() if p.is_file() and p.suffix.lower() == suffix}
+
+    frames = names(real, '.png')
+    if not frames or (expected is not None and len(frames) != expected):
+        raise ValueError(f'{real}/{split} 帧数 {len(frames)}，期望 {expected or "非空"}')
+    for root, suffix in ((extra, '.png'), (labels, '.txt')):
+        diff = frames ^ names(root, suffix)
+        if diff:
+            raise ValueError(f'{root}/{split} 与实采名单不一致 {len(diff)} 项，例 {sorted(diff)[:5]}')
+    return sorted(frames)
 
 
 def read_5ch(stem: str, split: str) -> tuple[np.ndarray, np.ndarray]:
@@ -185,18 +202,22 @@ def main() -> None:
               f"（只影响推理输入，权重不变）")
 
     out_dir = Path(args.output_dir)
-    stems = sorted(
-        p.stem for p in (REAL_IMAGES / args.split).iterdir()
-        if p.is_file() and p.suffix.lower() in IMAGE_EXTS
-        and (LABELS / args.split / f"{p.stem}.txt").is_file()
-        and (FUSE_IMAGES / args.split / f"{p.stem}.png").is_file()
-    )
+    stems = paired_stems(REAL_IMAGES, FUSE_IMAGES, LABELS, args.split, args.expected_count)
+    if len({Path(w).stem for w in args.weights}) != len(args.weights):
+        raise ValueError('权重同名会覆盖逐图列，请分目录分别评测')
     print(f"S8 评测: {len(stems)} 张, conf={args.conf}, imgsz={args.imgsz}, IoU>={args.match_iou}")
 
     models: list[dict[str, Any]] = []
     for w in args.weights:
         wp = Path(w)
         model = YOLO(str(wp), task="pose")
+        if args.expect_mode:
+            layers = model.model.model
+            types = {0: s8_dh_ca.CleanStemCacheWrapper, 16: s8_dh_ca.DepthHoleCoordAttnWrapper,
+                     19: s8_dh_ca.DepthHoleCoordAttnWrapper}
+            if any(not isinstance(layers[i], cls) or getattr(layers[i], 's8_mode', 'full') != args.expect_mode
+                   for i, cls in types.items()):
+                raise ValueError(f'{wp} 与预期 S8 模式 {args.expect_mode} 不符')
         head = type(model.model.model[-1]).__name__
         models.append({"name": wp.stem, "path": wp, "model": model, "head": head})
         print(f"已加载: {wp.name}  head={head}")
@@ -282,8 +303,12 @@ def main() -> None:
     (out_dir / "run_config.json").write_text(
         json.dumps({
             "eval": "eval_s8.py",
-            "dataset": "hand_r2 + hand_r2_fuse (5ch online)",
+            "dataset": f"{REAL_IMAGES.parent.parent.name} + {FUSE_IMAGES.parent.parent.name} (5ch online)",
+            "real_images": str(REAL_IMAGES.resolve()), "gen_images": str(FUSE_IMAGES.resolve()),
+            "labels_root": str(LABELS.resolve()), "kpt": KEYPOINT_COUNT,
+            "zero_real": args.zero_real, "zero_gen": args.zero_gen, "expected_mode": args.expect_mode,
             "split": args.split,
+            "expected_count": args.expected_count,
             "conf": args.conf,
             "imgsz": args.imgsz,
             "match_iou": args.match_iou,
