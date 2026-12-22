@@ -99,12 +99,16 @@ def admission():
     return dict(data=hashes, ultralytics=_LOCKED_VERSION, files={str(p): digest(p) for p in files})
 
 
-def training_record(folder, seed):
+def training_record(folder, seed, *, project='runs/train_r2'):
     args = yaml.safe_load((folder / 'args.yaml').read_text(encoding='utf-8-sig'))
-    fixed = dict(FIXED, seed=seed, patience=120, project='runs/train_r2', close_mosaic=10)
+    fixed = dict(FIXED, seed=seed, project=project, close_mosaic=10)
     for key, value in fixed.items():
         if args.get(key) != value:
             raise ValueError(f'{folder} {key}={args.get(key)}，预期 {value}')
+    # project 记录启动参数，save_dir 还要指向正在读取的这次训练，防止串组或串 seed。
+    save_dir = args.get('save_dir')
+    if not isinstance(save_dir, str) or not save_dir.strip() or Path(save_dir).resolve() != folder.resolve():
+        raise ValueError(f'{folder} save_dir={save_dir!r} 与目标目录不符')
     if Path(args['model']).resolve() != START.resolve() or Path(args['data']).resolve() != CONFIG.resolve():
         raise ValueError(f'{folder} 起点或数据路径不一致')
     epochs = [int(row['epoch']) for row in read_csv(folder / 'results.csv')]
@@ -173,7 +177,10 @@ def process(group, seed, fingerprint, reuse, execute):
                    '--gen-images', source / 'images', '--epochs', 120, '--patience', 120])
     elif load(folder / 'input.json') != meta:
         raise ValueError(f'{folder} 输入或指纹改变')
-    record = training_record(train, seed)
+    if reuse:
+        record = training_record(train, seed)
+    else:
+        record = training_record(train, seed, project=str(folder))
     if execute:
         save(folder / 'trained.json', record)
     elif load(folder / 'trained.json') != record:

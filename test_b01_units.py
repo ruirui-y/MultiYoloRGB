@@ -8,6 +8,7 @@ from unittest.mock import patch
 import cv2
 import numpy as np
 import torch
+import yaml
 
 import collect_b01 as b
 import eval_s8 as ev
@@ -61,6 +62,51 @@ class B01Tests(unittest.TestCase):
         fused[0, 1, 3] += 1
         with self.assertRaisesRegex(ValueError, '洞外'):
             b.check_images(real, gen, fused, 'frame')
+
+    def make_record(self, folder, project):
+        (folder / 'weights').mkdir(parents=True)
+        for kind in b.KINDS:
+            (folder / 'weights' / f'{kind}.pt').touch()
+        b.write_csv(folder / 'results.csv', [dict(epoch=i) for i in range(1, 121)])
+        args = dict(b.FIXED, seed=0, close_mosaic=10, model=str(b.START), data=str(b.CONFIG),
+                    project=project, save_dir=str(folder))
+        (folder / 'args.yaml').write_text(yaml.safe_dump(args), encoding='utf-8')
+        return args
+
+    def test_historical_record(self):
+        folder = self.root / 's8_nogen_26_s0'
+        self.make_record(folder, 'runs/train_r2')
+        self.assertEqual(len(b.training_record(folder, 0)), 4)
+
+    def test_new_record_in_run_and_summary(self):
+        # 拦截启动命令，用它的实际参数构造训练产物，覆盖训练后和汇总时的两次读取。
+        def fake_launch(log, cmd):
+            if cmd[0] == 'train_s8.py':
+                project = Path(cmd[cmd.index('--project') + 1])
+                self.make_record(project / cmd[cmd.index('--name') + 1], str(project))
+
+        with patch.object(b, 'ROOT', self.root), patch.object(b, 'launch', side_effect=fake_launch), \
+                patch.object(b, 'score', return_value=.01):
+            for group in ('B', 'C'):
+                with self.subTest(group=group):
+                    rows = b.process(group, 0, {}, reuse=False, execute=True)
+                    self.assertEqual(rows, b.process(group, 0, {}, reuse=False, execute=False))
+
+    def test_reject_wrong_or_missing_directory(self):
+        folder = self.root / 'B' / 's0' / 'train'
+        project = str(folder.parent)
+        args = self.make_record(folder, project)
+        for key, value in [('project', 'runs/train_r2'), ('project', None),
+                           ('save_dir', str(self.root / 'B/s1/train')), ('save_dir', ''), ('save_dir', None)]:
+            with self.subTest(key=key, value=value):
+                altered = args.copy()
+                if value is None:
+                    del altered[key]
+                else:
+                    altered[key] = value
+                (folder / 'args.yaml').write_text(yaml.safe_dump(altered), encoding='utf-8')
+                with self.assertRaisesRegex(ValueError, key):
+                    b.training_record(folder, 0, project=project)
 
     def test_pairing(self):
         rows = [dict(group=g, kind=k, seed=i, nme=.008 if g == 'D' else .01)
