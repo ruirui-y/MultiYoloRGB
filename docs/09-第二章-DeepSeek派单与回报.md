@@ -105,3 +105,40 @@ C 组新训 `full`，第五路纯生成深度。训练日志 `runs/b01/C/s{0,1,2
 - D 对 A：best 差 12.45%（2/3 胜），last 差 5.86%（0/3 胜）
 
 “好/差”按 NME 越低越好。通过条件为三 seed 全胜、均值至少低 10%、样本标准差不增加，三项须同时满足。结论限于 hand_r2 的 30 张验证集、每组 3 seed，不是独立测试集确认；未宣称任何第五路来源有效。
+
+## P03｜固定权重深度干预（A-1～A-4）
+
+### P03-A-1 工具编写与 A-1-R1 统计/测试修复
+
+- A-1 在 `MultiYoloRGB/` 新增 `p03_depth_intervene.py`、`test_p03_invariants.py` 与配套检查；不改模型、权重、数据。A-1-R1 修正统计口径和测试，CPU 单测 24/24。
+- 本轮不是 B01 的继续训练；P03 只在 `hand_r2` val 30 帧固定权重改推理输入深度，目标是区分“读到深度 / 依赖空间对应 / 正确深度是否降低误差”。完整阶段记录见 [08 §五](08-第二章-B01第五路深度来源.md)。
+
+### P03-A-2 首审失败与 A-2-R1 修正通过
+
+- `runs/p03_global/p03_audit_01/run_config.json`：`status=AUDIT_FAILED`。`sanity_checks.csv` 72 行中 71 过、1 败，原文 `input_audit 不变量失败: T3 改变了洞掩码`；该次 `input_audit.csv` 0 行，`t6_self_check.csv` 30 行全为 True。未进入正式 run。
+- A-2-R1 修正 T3 检查：T3 同时换第 4、第 5 路为同一 donor 帧，S8 的 `hole_mask=(real_d==0)` 来自被换后的第 4 路，故 T3 洞掩码应随 donor 改变；首版不变量误要求它保持接收帧掩码。修复后 `runs/p03_global/p03_audit_02/run_config.json` 为 `AUDIT_PASS`；`sanity_checks.csv` 71/71 通过、`input_audit.csv` 1710 行，`t6_self_check.csv` 30 行全 True（洞外逐位、自身逐位、拟合重建）。
+
+### P03-A-3 多组 smoke 被参数校验拒绝（实际推理 0）
+
+- 多 group/kind 的 smoke 命令被脚本拒绝：退出码 2，实际推理 0；错误语义 `smoke 必须只指定一个 group、一个 seed、一个 kind`。该次 smoke 未执行，这条失败命令没有数据，不能写成 smoke 成功，也不能并入统计。
+- 之后按单 group、单 seed、单 kind 分次检查，形成 `runs/p03_global/smoke_p03_{E120,A,B,C,D}_s0_{best,last}_02f_01/`；各 `run_config.json` 为 `SMOKE_COMPLETE`（E120 10、A 24、B 24、C 24、D 32 次推理，每项 2 帧）。这些只是链路烟测，不是正式数据；正式结论只用 A-4 的三 seed 全量。
+
+### P03-A-4 正式全量 COMPLETE
+
+2026-12-23 按授权执行：
+
+```powershell
+.\.venv\Scripts\python.exe p03_depth_intervene.py --mode run --groups "E120,A,B,C,D" --seeds "0,1,2" --kinds "best,last" --device 0 --run-id p03_global_01
+```
+
+`runs/p03_global/p03_global_01/run_config.json`：`status=COMPLETE`、`complete=true`、`counts.requested_inferences=10260`、`counts.executable_inferences=10260`、`counts.executed_inferences=10260`、`counts.skipped_inferences=0`、`plan.blocked_conditions=[]`、`audit_issues=[]`；2026-12-23 11:57:50–12:06:24（UTC+8）。`sanity_checks.csv` 191/191 通过；`input_audit.csv` 1710 行；`t6_self_check.csv` 30 行全 True。
+
+实际行数（按聚合粒度，不是缺结果）：`per_image.csv` 10260、`paired_delta.csv` 10260、`summary.csv` 342、`seed_aggregate.csv` 114。旧派单预期 `5130/1710` 行是口径写错；`summary.csv` 按 group×seed×kind×condition×offset×30 帧，`seed_aggregate.csv` 再对三 seed 聚合。逐帧与逐组审计见 `runs/p03_global/p03_global_01/`。
+
+### P03 结论与证据入口
+
+- 固定权重下，T1（第 4 路真实深度错帧）30/30 条件三 seed ΔNME 全为正，T3（第 4+5 路同 donor 错配）24/24 条件全为正，最大预测位移约 41.4 px；说明预测对真实第 4 路深度和两路空间对应敏感。
+- A 组 `nogen` 阴性对照 T2/T4 相对 T0 逐项为 0，T3 与同 offset T1 逐项一致，说明干预没有误改其他输入。
+- B/C/D 的 T2/T4 变化很小且三 seed 同号不足（5/18、2/6）；D 组 T5/T6 仅微小响应，T6 ΔNME 约 1e-6 量级、预测位移小于 0.02 px，不能宣称生成补洞带来稳定定位收益。
+- **预测响应不等于定位收益**：这是固定权重、同一 `hand_r2` val 的输入干预，不证明独立测试集、跨人泛化或部署收益；不以 smoke、失败命令或单 seed 替代三 seed 结论。
+- 证据：`runs/p03_global/p03_audit_01/`（失败）、`runs/p03_global/p03_audit_02/`（修后通过）、`runs/p03_global/p03_global_01/`（正式），以及 [08 §五](08-第二章-B01第五路深度来源.md) 的表格与口径。`docs/drawio/02-模型缝合.drawio` 的 P03 页只画主线与状态，数字以 CSV 为准。
