@@ -1,0 +1,2 @@
+﻿model,channels,head,matched,total,match_rate,nme,avg_ms,k0_px,k1_px,k2_px
+last,4,FusionPose,20,20,1.0,0.017695829293839803,25.34,17.95771,13.637694999999999,9.320799999999998

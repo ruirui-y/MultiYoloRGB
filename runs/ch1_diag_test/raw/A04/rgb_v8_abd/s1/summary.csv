@@ -1,0 +1,2 @@
+﻿model,channels,head,matched,total,match_rate,nme,avg_ms,k0_px,k1_px,k2_px
+last,4,Pose,20,20,1.0,0.025074827176673503,21.168,23.13999,23.06411,11.78221
