@@ -1,0 +1,10 @@
+{
+  "created_at": "2026-12-24T17:10:03.655363+08:00",
+  "gpu": "NVIDIA GeForce RTX 4080 SUPER",
+  "torch": "2.10.0+cu130",
+  "warmup": 30,
+  "iters": 200,
+  "rounds": 5,
+  "note": "CUDA Graph replay latency, batch 1, 640x640, median of rounds; representative seed 0 last.pt, fallback seed 3 last.pt where A02 file is absent",
+  "graph_compat": "测速进程将 BGR->RGB 索引替换为等价的 torch.flip，保证 CUDA Graph 可捕获；不改训练与评测代码"
+}

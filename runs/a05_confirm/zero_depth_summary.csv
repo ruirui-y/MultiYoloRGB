@@ -1,0 +1,5 @@
+﻿group_id,group,mode,backbone,part,n_seeds,orig_mean,orig_std,zero_mean,zero_std,delta_mean_pct,worse_seeds,better_seeds
+p3_v11_hand,p3_v11_hand,p3,v11,hand,5,0.029541317,0.002248684,0.029541317,0.002248684,0.000000,0/5,0/5
+p3_v11_abd,p3_v11_abd,p3,v11,abd,5,0.031031906,0.005309689,0.031031906,0.005309689,0.000000,0/5,0/5
+early_v8_hand,early_v8_hand,early,v8,hand,5,0.025912241,0.004162746,0.028697919,0.006302264,10.750431,4/5,1/5
+early_v8_abd,early_v8_abd,early,v8,abd,5,0.028168589,0.006586936,0.026361081,0.005851305,-6.416750,1/5,4/5

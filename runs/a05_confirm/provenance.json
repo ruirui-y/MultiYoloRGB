@@ -1,0 +1,56 @@
+{
+  "created_at": "2026-12-24T17:07:55.237921+08:00",
+  "groups": [
+    "rgb_v11_hand",
+    "early_v11_hand",
+    "p3_v11_hand",
+    "gray4_v11_hand",
+    "rgb_v8_hand",
+    "native_v8_hand",
+    "early_v8_hand",
+    "gray4_v8_hand",
+    "rgb_v11_abd",
+    "early_v11_abd",
+    "p3_v11_abd",
+    "gray4_v11_abd",
+    "rgb_v8_abd",
+    "native_v8_abd",
+    "early_v8_abd",
+    "gray4_v8_abd"
+  ],
+  "seeds_old": [
+    0,
+    1,
+    2
+  ],
+  "seeds_new": [
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
+  "summary_rows": 208,
+  "per_image_rows": 11336,
+  "pair_rows": 48,
+  "zero_rows": 20,
+  "data_sha256": {
+    "hand": "2757688b8e7d98a7f148c0ee64b8595c09925237d3162be5c76f7d225962bfe4",
+    "abd": "3e1c4a783e99dde27751908ea2374cdd427ff0afa69a6478bc314856ce55a298"
+  },
+  "code_md5": {
+    "a05_common.py": "1ea63e181015fc44b5518037b7e5f0c8",
+    "train_a05.py": "8267755dbb7d37fd577e931f949829c6",
+    "eval_a05.py": "8f68e35c6d5c51d9e5148da061ac3a47",
+    "run_a05_queue.py": "ce224751e418fc60ae23e926dba555b5",
+    "collect_a05.py": "968c919813c5420a392a0ddb957c30a4",
+    "test_a05_units.py": "0a1315e36429ca8cd08934eb460ea7da",
+    "a04_fusion.py": "91e1516b98d8e89d8b23859b76355fe1",
+    "a03_fusion.py": "c0594022f281957b1dac25dd057e2c5b",
+    "train_a04.py": "3f38b348b08e9eb1667ac23649afb834",
+    "train_a03.py": "fe8264ef972ce8a62f41230f5d8c157f",
+    "collect_a021.py": "6cb5f62dbd558b5e190848f6375277ca",
+    "test_all.py": "24258ddb56e0e9bdf1649b1512f216c1"
+  },
+  "checks": "all seed/kind full hits; old seeds diagnostic last only; new seeds best+last"
+}
