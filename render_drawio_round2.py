@@ -15,6 +15,7 @@ import argparse
 import base64
 import csv
 import math
+import re
 import struct
 import sys
 from pathlib import Path
@@ -108,15 +109,19 @@ def table_html(headers, rows, fs=10):
 class Page:
     """一页 = 一个阶段。块从上往下堆，高度按字数估，块之间留 GAP_Y。"""
 
-    def __init__(self, pid, name, w_full=W_FULL, gap_y=GAP_Y):
+    def __init__(self, pid, name, w_full=W_FULL, gap_y=GAP_Y,
+                 margin_x=MARGIN, top=MARGIN, page_width=880):
         self.pid = pid
         self.name = name
         # 页面内宽与纵向块间距做成可调：老页面用默认值（布局逐位不变），
         # 第 5 轮新加的页按 drawio 布局标准放宽（块更宽、间距更大）。
         self.w_full = w_full
         self.gap_y = gap_y
+        self.margin_x = margin_x
+        self.top = top
+        self.page_width = page_width
         self.cells = []
-        self.y = MARGIN
+        self.y = top
         self.right = 0
         self.bottom = 0
 
@@ -131,16 +136,18 @@ class Page:
         return cid
 
     def title(self, text, sub=None):
-        self.add(MARGIN, self.y, self.w_full, 32, "<b>" + text + "</b>",
+        self.add(self.margin_x, self.y, self.w_full, 32, "<b>" + text + "</b>",
                  "text;html=1;fontSize=17;align=left;verticalAlign=middle;")
         self.y += 34
         if sub:
-            self.add(MARGIN, self.y, self.w_full, 18, sub,
+            self.add(self.margin_x, self.y, self.w_full, 18, sub,
                      "text;html=1;fontSize=10;fontColor=#666666;align=left;verticalAlign=middle;")
             self.y += 22
         self.y += 6
 
-    def block(self, heading, items, w=None, x=MARGIN, color="plain", fs=11):
+    def block(self, heading, items, w=None, x=None, color="plain", fs=11):
+        if x is None:
+            x = self.margin_x
         w = self.w_full if w is None else w
         inner = w - 26
         html = ["<b>" + heading + "</b><br><br>"] if heading else []
@@ -168,7 +175,7 @@ class Page:
         bw = (self.w_full - GAP_X * (n - 1)) // n
         y0 = self.y
         tallest = 0
-        x = MARGIN
+        x = self.margin_x
         for b in blocks:
             h = self.block(b["title"], b["items"], w=bw, x=x,
                            color=b.get("color", color), fs=b.get("fs", 11))
@@ -193,7 +200,7 @@ class Page:
 
     def flow(self, steps, color="blue", w=560, down=None, up=None):
         """纵向流程图：一步一个圆角框，框之间画箭头。steps = [(标题, [说明行…]), …]。"""
-        x = MARGIN + (W_FULL - w) // 2
+        x = self.margin_x + (self.w_full - w) // 2
         cx = x + w // 2
         gap = 30
         for i, (head, lines) in enumerate(steps):
@@ -221,14 +228,13 @@ class Page:
                              "align=left;verticalAlign=middle;")
                 self.y += gap
 
-    def hflow(self, steps, color="blue"):
+    def hflow(self, steps, color="blue", gap=46, labels=None):
         """横向路线图：一块一步，从左到右，块之间画箭头。steps = [(标题, [说明行…]), …]。"""
         n = len(steps)
-        gap = 46
-        bw = (W_FULL - gap * (n - 1)) // n
+        bw = (self.w_full - gap * (n - 1)) // n
         y0 = self.y
         tallest = 0
-        x = MARGIN
+        x = self.margin_x
         for i, (head, lines) in enumerate(steps):
             inner = bw - 18
             h = 14 + LINE_H
@@ -243,16 +249,20 @@ class Page:
             tallest = max(tallest, h)
             if i < n - 1:
                 self.arrow(x + bw + 3, y0 + h // 2, x + bw + gap - 3, y0 + h // 2)
+                if labels and i < len(labels) and labels[i]:
+                    self.add(x + bw + 4, y0 + h // 2 - 10, gap - 8, 20, labels[i],
+                             "text;html=1;fontSize=10;fontColor=#666666;"
+                             "align=center;verticalAlign=middle;")
             x += bw + gap
-        self.y = y0 + tallest + GAP_Y
+        self.y = y0 + tallest + self.gap_y
 
     def hboxes(self, items, color="blue"):
         """一排小方块，每块一行标题 + 几行说明。items = [(标题, [说明行…]), …]。"""
         n = len(items)
-        bw = (W_FULL - GAP_X * (n - 1)) // n
+        bw = (self.w_full - GAP_X * (n - 1)) // n
         y0 = self.y
         tallest = 0
-        x = MARGIN
+        x = self.margin_x
         for head, lines in items:
             inner = bw - 20
             h = 14 + LINE_H
@@ -265,10 +275,11 @@ class Page:
             self.add(x, self.y, bw, h, html, style)
             tallest = max(tallest, h)
             x += bw + GAP_X
-        self.y = y0 + tallest + GAP_Y
+        self.y = y0 + tallest + self.gap_y
 
-    def image(self, png, caption=None, w=W_FULL):
+    def image(self, png, caption=None, w=None):
         """嵌一张 PNG。图就是给人看的，宽度铺满，高度按原比例算。"""
+        w = self.w_full if w is None else w
         png = Path(png)
         ow, oh = png_size(png)
         h = int(round(w * oh / ow))
@@ -278,22 +289,24 @@ class Page:
         cap_h = 0
         if caption:
             cap_h = 16
-        self.add(MARGIN, self.y, w, h, "", style)
+        self.add(self.margin_x, self.y, w, h, "", style)
         self.y += h
         if caption:
-            self.add(MARGIN, self.y, w, cap_h, caption,
+            self.add(self.margin_x, self.y, w, cap_h, caption,
                      "text;html=1;fontSize=10;fontColor=#666666;align=center;"
                      "verticalAlign=middle;")
             self.y += cap_h
-        self.y += GAP_Y
+        self.y += self.gap_y
 
     def xml(self):
-        height = max(900, self.bottom + 60)
+        min_height = 850 if self.page_width >= 1300 else 900
+        height = max(min_height, self.bottom + 60)
         return ('<diagram id="%s" name="%s"><mxGraphModel dx="1400" dy="900" grid="1" '
                 'gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" '
-                'page="1" pageScale="1" pageWidth="880" pageHeight="%d" math="0" shadow="0">'
+                'page="1" pageScale="1" pageWidth="%d" pageHeight="%d" math="0" shadow="0">'
                 '<root><mxCell id="0"/><mxCell id="1" parent="0"/>%s</root></mxGraphModel></diagram>'
-                % (self.pid, escape(self.name, {'"': "&quot;"}), height, "".join(self.cells)))
+                % (self.pid, escape(self.name, {'"': "&quot;"}), self.page_width, height,
+                   "".join(self.cells)))
 
 
 # ------------------------------------------------------------------ 第 1 页
@@ -1806,12 +1819,103 @@ def page_r12_r14():
     return p
 
 
+def page_p03_global():
+    """P03 全局干预：审计门禁、基线与阴性对照、深度干预、结论边界。"""
+    p = Page("m2p15", "16-P03-固定权重深度干预",
+             w_full=1180, margin_x=60, top=30, page_width=1300, gap_y=24)
+    p.title("P03｜固定权重深度干预：预测响应 ≠ 定位收益",
+            "对应文档：docs/08-第二章-B01第五路深度来源.md §五｜固定权重 · hand_r2 val 30 帧 · 3 seed × best/last｜不训练、不改权重或标签")
+    p.hflow([
+        ("① 审计门禁", ["p03_audit_02 · AUDIT_PASS", "数据、权重、标签指纹通过"]),
+        ("② 基线与对照", ["T0 / T0-R 重复 / nogen 阴性对照", "A 组 T2、T4 精确不变"]),
+        ("③ 深度干预", ["T1 / T2 / T3 全局错帧", "T5 / T6 洞内替换"]),
+        ("④ 汇总结论", ["有预测响应 ≠ 定位收益", "仅限固定权重的验证集"]),
+    ], color=["blue", "green", "yellow", "plain"], gap=86,
+       labels=["准入", "冻结", "读出"])
+    p.row([
+        {"title": "干预只改深度输入（其余固定）", "items": [
+            ("l", "同一批 30 张 hand_r2 val；RGB、标签、模型权重、评估口径不变。"),
+            ("l", "T1 第 4 路换错帧；T2 第 5 路换错帧；T3 第 4+5 路用同一错帧；T4 第 5 路全零。"),
+            ("l", "D 组：T5 洞内第 5 路清零（洞外保留）；T6 洞内第 5 路换另一帧纯生成深度（洞外保留）。"),
+        ], "color": "blue", "fs": 11},
+        {"title": "阴性对照与样本口径", "items": [
+            ("l", "T0-R 是独立复制的重复推理；p03_audit_02 通过。"),
+            ("l", "A 组（nogen）T2/T4 与 T0 逐项为 0；T3 与同 offset 的 T1 一致。"),
+            ("l", "正式全量：30 帧 × 3 seed × best/last；每项 30/30 命中、210 个有效点。"),
+        ], "color": "green", "fs": 11},
+    ])
+    p.row([
+        {"title": "T1｜第 4 路错帧", "items": [
+            ("l", "30/30 条件三 seed ΔNME 全为正。"),
+            ("l", "最大预测位移 41.4 px。"),
+        ], "color": "yellow", "fs": 10},
+        {"title": "T2 / T4｜第 5 路变化", "items": [
+            ("l", "A 组精确为 0；B/C/D 仅微小响应。"),
+            ("l", "三 seed 同号不足：5/18、2/6；方向不稳。"),
+        ], "color": "plain", "fs": 10},
+        {"title": "T3｜两路同时错配", "items": [
+            ("l", "24/24 条件三 seed ΔNME 全为正。"),
+            ("l", "最大位移 41.4 px；与 T1 同量级。"),
+        ], "color": "yellow", "fs": 10},
+        {"title": "T5 / T6｜洞内替换", "items": [
+            ("l", "D 组仅微小响应；T6 最大位移 <0.02 px。"),
+            ("l", "不能写成生成补洞的稳定收益。"),
+        ], "color": "red", "fs": 10},
+    ])
+    p.row([
+        {"title": "能说", "items": [
+            ("l", "固定权重下，预测对第 4 路真实深度错帧敏感；T1/T3 三 seed 方向一致。"),
+            ("l", "A 组阴性对照通过；T2/T4 精确不变，T3 与 T1 一致。"),
+        ], "color": "green", "fs": 11},
+        {"title": "不能说", "items": [
+            ("l", "输入变化 / 预测响应 ≠ 定位改善；不得宣称生成深度带来稳定收益。"),
+            ("l", "固定权重、同一验证集：不证明泛化、独立 test 或部署收益。"),
+        ], "color": "red", "fs": 11},
+    ])
+    p.full("阶段状态与证据入口", [
+        ("l", "A-1 工具与 A-1-R1 统计/测试 → A-2-R1 审计通过 → A-3 smoke 参数拒绝（退出 2，推理 0）→ A-3-R1 10 次单组 2 帧 smoke → A-4 正式全量 COMPLETE（10260/10260；sanity 191/191）。"),
+        ("l", "证据：runs/p03_global/p03_audit_02/；runs/p03_global/p03_global_01/（seed_aggregate.csv / summary.csv / sanity_checks.csv / t6_self_check.csv）；smoke 不计入正式结果。"),
+    ], "grey", fs=10)
+    return p
+
+
 def make_file(pages):
     """把若干页拼成一个 mxfile 字符串。"""
     body = "".join(p.xml() for p in pages)
     return ('<mxfile host="app.diagrams.net" modified="2026-12-07T00:00:00.000Z" '
             'agent="render_drawio_round2.py" version="24.0.0" type="device">'
             + body + "</mxfile>")
+
+
+def merge_existing_drawio(out, pages):
+    """已有图册按字节保留全部已有页，只补缺失页并更新 mxfile 的 pages 计数。"""
+    if not out.is_file():
+        out.write_text(make_file(pages), encoding="utf-8")
+        return len(pages), len(pages)
+    data = out.read_bytes()
+    text = data.decode("utf-8")
+    existing_ids = set(re.findall(r'<diagram\b[^>]*\bid="([^"]+)"', text))
+    missing = [p for p in pages if p.pid not in existing_ids]
+    if not missing:
+        return len(re.findall(r"<diagram\b", text)), 0
+    close = data.rfind(b"</mxfile>")
+    if close < 0:
+        raise ValueError("现有图册缺少 </mxfile>：%s" % out)
+    newline = b"\r\n" if b"\r\n" in data else b"\n"
+    appended = b"".join(b"  " + p.xml().encode("utf-8") + newline for p in missing)
+    merged = data[:close] + appended + data[close:]
+    head_match = re.search(rb"<mxfile\b[^>]*>", merged)
+    if not head_match:
+        raise ValueError("现有图册缺少 mxfile 头：%s" % out)
+    head = head_match.group(0)
+    total = len(re.findall(rb"<diagram\b", merged))
+    if re.search(rb'\bpages="\d+"', head):
+        head = re.sub(rb'\bpages="\d+"', b'pages="%d"' % total, head, count=1)
+    else:
+        head = head[:-1] + b' pages="%d">' % total
+    merged = merged[:head_match.start()] + head + merged[head_match.end():]
+    out.write_bytes(merged)
+    return total, len(missing)
 
 
 def read_csv_rows(path):
@@ -2016,12 +2120,13 @@ def build_all(out_dir):
                   page_paper_material(),           # 第 7 轮：论文素材（图 + FPS）
                   page_r10_backbone(),             # 第 10 轮：跨骨干复验
                   page_r11_r13(),                  # 第 11+13 轮：几何约束与半监督
-                  page_r12_r14()]                  # 第 12+14 轮：手心静音与空洞压测
+                  page_r12_r14(),                  # 第 12+14 轮：手心静音与空洞压测
+                  page_p03_global()]               # P03：固定权重深度干预
 
     result = []
     for name, pages in (("01-数据集.drawio", dir1_pages), ("02-模型缝合.drawio", dir2_pages)):
         out = out_dir / name
-        out.write_text(make_file(pages), encoding="utf-8")
+        merge_existing_drawio(out, pages)
         result.append((out, pages))
     return result
 
@@ -2031,8 +2136,10 @@ def main():
     ap.add_argument("--out-dir", default=str(Path(DEFAULT_OUT).parent))
     args = ap.parse_args()
     for out, pages in build_all(args.out_dir):
+        actual_pages = len(re.findall(r"<diagram\b", out.read_text(encoding="utf-8")))
         print("已生成：%s" % out)
-        print("  页数：%d  大小：%d 字节" % (len(pages), out.stat().st_size))
+        print("  页数：%d（已有页原样保留，只追加缺失页；本次生成页定义 %d）  大小：%d 字节"
+              % (actual_pages, len(pages), out.stat().st_size))
         for p in pages:
             print("    %-24s 右边界 %4d  底边 %4d" % (p.name, p.right, p.bottom))
 

@@ -1,13 +1,13 @@
-# MultiYoloRGB 文档索引｜唯一总入口（2026-12-24）
+# MultiYoloRGB 文档索引｜唯一总入口（2026-12-25）
 
 > 这一页只回答三件事：**导师让写什么、现在做到哪、换人接手先看哪**。
-> 2026-12-23 整理 Markdown（未改代码、数据、CSV、权重，未跑训练/评测/推理）；同日按指令新增一次**诊断性 test 读取**（`diagnostic test read`），只读评测 A02/A03/A04 全部收口的 `last.pt`，不重训、不调参、不筛权重，数量 192 个权重（64 组 × 3 seed），产物见 1.4 与 [05 第一章诊断性测试读取节](05-第一章-DeepSeek派单与回报.md)。2026-12-24 追加 A05 新五 seed 复验记录（见 1.5 与 07 第九节）。
+> 2026-12-23 整理 Markdown（未改代码、数据、CSV、权重，未跑训练/评测/推理）；同日按指令新增一次**诊断性 test 读取**（`diagnostic test read`），只读评测 A02/A03/A04 全部收口的 `last.pt`，不重训、不调参、不筛权重，数量 192 个权重（64 组 × 3 seed），产物见 1.4 与 [05 第一章诊断性测试读取节](05-第一章-DeepSeek派单与回报.md)。2026-12-24 追加 A05 新五 seed 复验记录（见 1.5 与 07 第九节）；同日晚追加 A06 RG-Gate 快筛（12 次训练，见 1.6 与 07 第十节）。2026-12-25 追加 A07~A11 快筛与冻结记录（A11 新训 28 次，见 1.7 与 [10 第一章创新点定稿](10-第一章-创新点定稿（v8-RGGate与v11-A03all）.md)）。
 
 ## 0. 导师的两章安排
 
 | 研究章 | 模型范围 | 研究问题 | 深度怎么用 | 现在到哪 |
 |---|---|---|---|---|
-| 第一章 | YOLOv8 / YOLO11 | 只用彩色 + 相机实采深度，怎样改进手部 7 个穴位定位？ | **只用实采深度，不引入生成深度** | A01~A04 已收口：A03 通过 0/12、A04 通过 0/10；A05 新 5 seed 复验已完成，两个槽位均未过门禁 |
+| 第一章 | YOLOv8 / YOLO11 | 只用彩色 + 相机实采深度，怎样改进手部 7 个穴位定位？ | **只用实采深度，不引入生成深度** | A01~A11 已收口：A03 0/12、A04 0/10；A05~A10 的快筛/扩种均未过双部位门禁；A11 冻结 v11 手背 12 seed（all 相对 RGBD −7.83%，对 RGB +0.60%）与 v8 腹部 8 seed（RG-Gate 相对 RGBD −37.24%，但手背 A06 +36.45%），**仍无跨部位有效模块** |
 | 第二章 | YOLO26 | 引入生成深度后，怎样和实采深度互补？ | 实采 + 生成 + 融合分流，S8（DH-CA）为候选 | B01 四组已出、8 项配对 0/8；P03 固定权重干预已全量完成 |
 
 - 手心（`palm_dataset`）暂停，只保留 R12 的负结果，不再加实验。
@@ -28,7 +28,7 @@
 | 半监督不采纳（R13） | S8_Semi 比 S8-full **+6.32%**，K3 +32.22% | `r2_eval/semi_core_table.csv` | 189 帧伪标签的确认偏误 |
 | 实采深度全瞎时生成深度兜底（R14） | A_100 仍 **228:39（−21.38%）**；协议 B 全程 89/89，−8.40%/−8.93% | `r2_eval/r14_hole_stress_*.csv` | 半残（A_50）比全瞎更致命，属分布外输入 |
 
-### 1.2 同人 val 上跑完；第一章另补了一次诊断性 test 读取（非确认实验）
+### 1.2 阶段账（A02~A04 以 val 收口；A05 起补独立 test，A07~A11 为快筛/冻结；test 已多次读取）
 
 | 阶段 | 训练 / 验证记录 | 关键数字 | 证据 | 状态 |
 |---|---|---|---|---|
@@ -38,14 +38,20 @@
 | 第一章 A03 | 72 次训练 / 144 条 val | 严格四格通过 **0/12**；仅 `p4_v8_abd` 两行单项达标（best −39.67%、last −12.18%，但相对纯 RGB +1.18%/+1.81%） | `runs/a03/summary/{runs,pairs}.csv` | 已收口 |
 | 第一章 A04 | 96 次训练 / 192 条 val | 四格严格 **0/10**；5 条单项达标（如 `p3_v11_abd` best 对 early −23.05%） | `runs/a04/summary/{runs,groups,pairs,screen}.csv` | 已收口；A05 复验见下一行 |
 | 第一章 A05 | 80 次新训练 / 160 条新 test 评测（seeds 3~7）+ 复用旧 `last` 48 条 | `p3_v11` 手背对 early −2.05%、腹部 −18.85%；`early_v8` 手背对 native −0.99%、腹部 −10.30%；均未过双部位门禁 | `runs/a05_confirm/summary_stats.csv` | 已收口，两个复验槽位未通过 |
+| 第一章 A06 | 12 次新训练 / 24 条独立 test（best/last）+ 12 条 last 置零 | v11 手背 vs RGBD −5.72%（2/3）、vs RGB −3.91%（2/3）；v11 腹部 vs RGBD −21.08%（3/3）、vs RGB **+16.61%**（1/3）；v8 手背对 RGBD **+36.45%**；无一组两部位兼容 | `runs/a06_rggate/summary_stats.csv` | 快筛收口，未过门禁 |
+| 第一章 A07 | 24 次新训练 / 48 条独立 test（best/last） | Depth-Dropout × DD+EMA × v8/v11 × 手/腹；8 组全部未过双部位门禁（dd25_ema_v11 手背 +12.14%、腹部 −22.84%，方向相反） | `runs/a07_dd_ema/summary_stats.csv` | 快筛收口，未过门禁 |
+| 第一章 A08 | 24 次新训练 / 48 条独立 test（best/last） | P5 `ema_only`/`simam_only` × v8/v11 × 手/腹；`simam_only_v8_hand` −9.57%、腹部 −7.02%，两个部位均不到 10%，未过门禁 | `runs/a08_p5_attn/summary_stats.csv` | 快筛收口，未过门禁 |
+| 第一章 A09 | 20 次新训练 / 40 条新 test；复用 A08 前 3 seed | `simam_only` 四组扩到 8 seed；`simam_only_v8_hand` 8 seed +6.49%（3 seed 的 −9.57% 没复现），四组全部不通过 | `runs/a09_simam_8seed/summary_all8.csv` | 已收口，未过门禁 |
+| 第一章 A10 | 10 次新训练 / 20 条新 test；复用 A03/A06 前 3 seed | `all_v11_hand` 8 seed 对 RGBD −8.65%（对 RGB +1.21%）；`rggate_v8_abd` 对 RGBD −37.24%（对 RGB −18.48%），但非双部位；深度置零未给统一方向 | `runs/a10_sprint/summary_all8.csv` | 已收口，未过门禁 |
+| 第一章 A11 | 28 次新训练 / 56 条独立 test（best/last）+ 28 条 last 置零 | v11 手背 12 seed：all 对 RGBD **−7.83%**（9/12，p=0.132538）、对 RGB **+0.60%**；v8 腹部 8 seed 消融：RG-Gate 对 RGBD **−37.24%**（6/8，p=0.028645），nogate +17.29%、absdepth 反而 −3.04%（均不显著）；无跨部位模块 | `runs/a11_ch1_freeze/v11_hand12_summary.csv`、`ablation_abdom8_summary.csv`、`cost.csv` | 创新点冻结，未过门禁 |
 | 第二章 B01 | 24 条 val（4 组 × 3 seed × best/last） | best：A `0.009149±0.001756`、B `0.009147±0.002983`、C `0.009866±0.002970`、D `0.010288±0.003209`；8 项配对 **0/8** | `runs/b01/summary/{runs,groups,pairs}.csv` | 已出，未看 test |
 | 第二章 P03 | 0 训练，10260 次推理 | T1/T3 全部条件三 seed ΔNME 为正；D 组 T6 位移 <0.02 px，**预测响应 ≠ 定位收益** | `runs/p03_global/p03_global_01/` | COMPLETE，sanity 191/191 |
 
-第一章合计 **186 次训练、384 条验证记录**（A02 18 + A03 72 + A04 96；A02.1 48 + A03 144 + A04 192 条）。
+第一章 A02~A04 合计 **186 次训练、384 条验证记录**（A02 18 + A03 72 + A04 96；A02.1 48 + A03 144 + A04 192 条）；A05~A11 另有独立 test 记录，见 1.5~1.7。
 
 ### 1.3 已知卡点（读任何数字前先看这三条）
 
-1. **两个口径不许混写**：`hand_r2` **val 30 张（同批同人，已饱和到 0.007~0.010）** vs `hand_r2` **test 89 张（s5 跨人）**；腹部 `abdomen_dataset` val/test 各 20 张，样本小、波动大。第一章 A02~A04 与第二章 B01/P03 的**训练筛选与收口全部只依据 val**；第一章在 2026-12-23 另补了一次 **diagnostic test read**（只读、仅 last.pt、只诊断、非确认实验，且看过之后这批 test 不再算未见过的测试集），不能据此声称“确认性 test 表现”，第二章仍未见 test。
+1. **两个口径不许混写，且 test 已经多次读取**：`hand_r2` **val 30 张（同批同人，已饱和到 0.007~0.010）** vs `hand_r2` **test 89 张（s5 跨人）**；腹部 `abdomen_dataset` val/test 各 20 张，样本小、波动大。A02~A04 与第二章 B01/P03 的**训练筛选与收口依据 val**；第一章在 2026-12-23 做过一次 **diagnostic test read**，A05~A11 又反复在固定 test 上评测/筛选。**看过这些 test 后不能再把它叫“未见过的确认 test”**，A05~A11 的结果只能作固定集比较，不能宣称新的泛化确认；第二章仍未见 test。
 2. **`best.pt` 是按检测框 fitness 选的，不是按关键点 NME 选的**：A04 96 对 best/last 里 **last 更低 82 次、持平 1 次、best 更低 13 次**。只报 best 是偏向选择。
 3. **val 已经饱和**：B01 的 last 均值 0.0071~0.0089 已贴近地板，任何小于 10% 的差异先当噪声。
 
@@ -63,18 +69,46 @@
 
 对 1.4 的两个线索槽位（`p3_v11`、`early_v8`）补 seeds 3~7，16 组 × 5 seed = 80 次训练，全部 120 轮，160 条新 test 评测记录（`best`/`last`），手背 89/89、腹部 20/20 全命中。旧 seeds 0~2 只复用诊断读取的 `last`，所以 `old3`/`all8` 只对 `last`，`best` 只有新五 seed。结果见 [`runs/a05_confirm/summary_stats.csv`](../runs/a05_confirm/summary_stats.csv) 与 [07 第九节](07-第一章-A04彩色与深度分流.md)，原始逐次与逐图分别在 [`summary.csv`](../runs/a05_confirm/summary.csv)、[`per_image.csv`](../runs/a05_confirm/per_image.csv)。直接结论：**两个槽位都没有通过同一代、同一模块、手背和腹部都改善的门禁**。
 
-## 2. `docs/` 下 13 个 `.md` 的分类
+### 1.6 A06 RG-Gate 快筛（2026-12-24）
+
+在实采深度上算相对深度 + 两个方向梯度，只在 P5（v8 第 21 层、v11 第 22 层）加门控残差 `P5 + g * proj(z_d)`；不用生成深度、不用空洞掩码、不用 DH-CA，新增 26,657 参数。4 组（v8/v11 × 手背/腹部）× seeds 0~2，各 120 轮，共 12 次训练；独立 test 评 `best`/`last` 共 24 条，另做 12 条 `last` 推理期深度全零。手背 89/89、腹部 20/20 全命中。单元自检五项全过；训练和评测脚本修复了两个问题（FP16 统计溢出、门控统计取错模型副本），详见 [05 A06 回报](05-第一章-DeepSeek派单与回报.md) 与 [07 第十节](07-第一章-A04彩色与深度分流.md)。
+
+| 组（last，3 seed） | 候选 NME±std | Δ vs 同种子 RGBD（胜/3） | Δ vs 同种子 RGB（胜/3） | 深度置零变化 |
+|---|---:|---:|---:|---:|
+| v8 手背 | 0.036037±0.007442 | **+36.45%**（0/3） | +11.02%（1/3） | +0.13% |
+| v8 腹部 | 0.020863±0.001647 | −44.02%（2/3） | −13.22%（2/3） | +3.50% |
+| v11 手背 | 0.027060±0.005342 | −5.72%（2/3） | −3.91%（2/3） | +1.98% |
+| v11 腹部 | 0.026085±0.005318 | −21.08%（3/3） | **+16.61%**（1/3） | −5.76% |
+
+**判断：v8 淘汰；v11 是唯一留弱信号的一代，但相对两条基线只胜在弱基线上，手背降幅在噪声带，不值得补 8 seed。停止 A06，不改变第一章尚无有效模块的结论。** 证据：[`summary_stats.csv`](../runs/a06_rggate/summary_stats.csv)、[`paired_vs_a02.csv`](../runs/a06_rggate/paired_vs_a02.csv)、[`zero_depth_summary.csv`](../runs/a06_rggate/zero_depth_summary.csv)、[`unit_tests.json`](../runs/a06_rggate/unit_tests.json)。
+
+### 1.7 第一章创新点定稿与冻结（A11，2026-12-25）
+
+**结论：第一章仍没有“同一代、同一模块、手背和腹部都稳定改善”的有效模块。** A11 新训 28 次（v8 腹部两个消融各 8 seed、v11 手背三组各补 4 seed），全部 `last.pt`、89/89 或 20/20 满命中。
+
+| 检查 | 结果 | 证据 |
+|---|---|---|
+| v11 手背 A03 all（12 seed） | 0.028607±0.002291；对 RGBD −7.83%（9/12，配对 t p=0.132538），对纯 RGB +0.60%（6/12，p=0.916633） | [`v11_hand12_summary.csv`](../runs/a11_ch1_freeze/v11_hand12_summary.csv) |
+| v8 腹部 RG-Gate（8 seed） | 0.021089±0.006749；对 RGBD −37.24%（6/8，p=0.028645），但手背 A06 失败（+36.45%） | [`ablation_abdom8_summary.csv`](../runs/a11_ch1_freeze/ablation_abdom8_summary.csv) |
+| RG-Gate 最小消融（8 seed） | 去掉门控（固定 0.12）均值变差 +17.29%（p=0.366905）；换原始绝对深度反而好 3.04%（p=0.801810）；不能锁死门控/相对几何机制 | 同表、[`a11_rg_ablate.py`](../a11_rg_ablate.py) |
+| 深度置零（A11 新 28 权重） | 纯 RGB 4/4 完全不变；v11 RGBD 4/4、all 4/4 置零后变差；RG-Gate 腹部置零均值略低（变差 2/8）；只证明路径被读取 | [`zero_depth_summary.csv`](../runs/a11_ch1_freeze/zero_depth_summary.csv) |
+| 算力账本（同机 fp32 batch1） | v8 RGBD 828.72 FPS → RG-Gate 733.78 FPS；v11 RGBD 667.95 → A03 all 465.83 FPS；参数/FLOPs 见账本 | [`cost.csv`](../runs/a11_ch1_freeze/cost.csv)、[`bench_a11.py`](../bench_a11.py) |
+
+完整设计、结论表、消融、算力、诚实边界与复现命令见 [10-第一章-创新点定稿](10-第一章-创新点定稿（v8-RGGate与v11-A03all）.md)。
+
+## 2. `docs/` 下 14 个 `.md` 的分类
 
 | 文件 | 分类 | 停在 | 是否仍有效 |
 |---|---|---|---|
-| [README.md](README.md) | **总入口** | 2026-12-23 | 本页 |
-| [开发日志.md](开发日志.md) | **总入口**（唯一天时间线） | 2026-12-23 | 持续追加，含报错原文 |
+| [README.md](README.md) | **总入口** | 2026-12-25 | 本页 |
+| [开发日志.md](开发日志.md) | **总入口**（唯一天时间线） | 2026-12-25 | 持续追加，含报错原文 |
 | [04-论文写作笔记-师兄手稿.md](04-论文写作笔记-师兄手稿.md) | **论文模板** | 2026-12-15 | 章节骨架与两章安排，仍有效 |
-| [05-第一章-DeepSeek派单与回报.md](05-第一章-DeepSeek派单与回报.md) | **第一章现行** | 2026-12-23（追加诊断性 test 读取） | A01~A04 原始派单/回报/验收，加诊断性 test 读取节 |
+| [05-第一章-DeepSeek派单与回报.md](05-第一章-DeepSeek派单与回报.md) | **第一章现行** | 2026-12-25（追加 A11 冻结回报） | A01~A11 原始派单/回报/验收，含诊断性 test 读取节 |
 | [06-第一章-A03结构筛选.md](06-第一章-A03结构筛选.md) | **第一章现行** | 2026-12-22 | A03 结论 0/12，已收口 |
-| [07-第一章-A04彩色与深度分流.md](07-第一章-A04彩色与深度分流.md) | **第一章现行** | 2026-12-24（追加 A05 新五 seed 复验） | A04 结论 0/10 已收口；A05 复验两槽位未过门禁 |
+| [07-第一章-A04彩色与深度分流.md](07-第一章-A04彩色与深度分流.md) | **第一章现行** | 2026-12-24（追加 A06 快筛） | A04 结论 0/10 已收口；A05 两槽位未过门禁；A06 RG-Gate 快筛未过门禁 |
 | [08-第二章-B01第五路深度来源.md](08-第二章-B01第五路深度来源.md) | **第二章现行** | 2026-12-23 | B01 + P03 实录与结论 |
 | [09-第二章-DeepSeek派单与回报.md](09-第二章-DeepSeek派单与回报.md) | **第二章现行** | 2026-12-23 | B01/P03 派单、失败、修复入口 |
+| [10-第一章-创新点定稿（v8-RGGate与v11-A03all）.md](10-第一章-创新点定稿（v8-RGGate与v11-A03all）.md) | **第一章现行** | 2026-12-25 | 两个候选的最终证据、消融、算力、诚实边界与附录 |
 | [00-一页看懂全实验.md](00-一页看懂全实验.md) | **旧封板底账-只读** | 2026-12-11（R2~R14） | 三句话结论 + R10~R14 边界，仍可引用 |
 | [00-约定与基准线.md](00-约定与基准线.md) | **旧封板底账-只读** | 2026-12-07（R2 起点） | 四条纪律与 `hand_r2` 基准定义，仍有效 |
 | [01-数据集篇-第4通道怎么造.md](01-数据集篇-第4通道怎么造.md) | **旧封板底账-只读** | 2026-12-10（R2） | 八个候选全军覆没的原始底账 |
@@ -97,7 +131,7 @@
 | [01-数据集](drawio/01-数据集.drawio) | 18 | 方向 1 审计流水账 |
 | [02-模型缝合](drawio/02-模型缝合.drawio) | 16 | 方向 2（S5→S8→消融→R10~R14）+ 第 15 页 B01 + 第 16 页 P03 |
 | [03-讲明白-seed与起点权重](drawio/03-讲明白-seed与起点权重.drawio) | 7 | 概念解释（seed / 起点权重 / 为什么换 seed 差 43.9%） |
-| [04-第一章-实采深度实验](drawio/04-第一章-实采深度实验.drawio) | 4 | A02 → A02.1 → A03 计划 → A04 分流 |
+| [04-第一章-实采深度实验](drawio/04-第一章-实采深度实验.drawio) | 5 | A02 → A02.1 → A03 计划 → A04 分流 → A08~A11 汇总 |
 
 生成器：`render_drawio_overview.py`（00 册）、`render_drawio_round2.py`（01/02 册）、第一章册为手工登记页；落盘后跑 `validate_drawio.py`。
 
@@ -109,6 +143,9 @@
 | 第一章 A02/A02.1 | `runs/a021_val/summary/{runs,groups,pairs}.csv` |
 | 第一章 A03 | `runs/a03/summary/{runs,pairs}.csv` |
 | 第一章 A04 | `runs/a04/summary/{runs,groups,pairs,screen}.csv` |
+| 第一章 A06 | `runs/a06_rggate/{summary,summary_stats,paired_vs_a02,zero_depth_sens,zero_depth_summary,gate_stats}.csv`、`unit_tests.json`、`provenance.json` |
+| 第一章 A07~A10 | `runs/a07_dd_ema/`、`runs/a08_p5_attn/`、`runs/a09_simam_8seed/`、`runs/a10_sprint/` 下汇总 CSV |
+| 第一章 A11 | `runs/a11_ch1_freeze/{v11_hand12_summary,v11_hand12_per_seed,ablation_abdom8_summary,ablation_abdom8_per_seed,zero_depth_summary,zero_depth_per_seed,cost}.csv`、`provenance.json`、`cost_meta.json` |
 | 第二章 B01 | `runs/b01/summary/{runs,groups,pairs}.csv` |
 | 第二章 P03 | `runs/p03_global/p03_global_01/`（`run_config.json`、`per_image.csv`、`paired_delta.csv`、`summary.csv`、`seed_aggregate.csv`、`sanity_checks.csv`、`input_audit.csv`、`t6_self_check.csv`） |
 

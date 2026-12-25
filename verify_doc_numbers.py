@@ -28,6 +28,7 @@ DOC_FILES = [
     DOCS / "00-一页看懂全实验.md",
     DOCS / "01-数据集篇-第4通道怎么造.md",
     DOCS / "02-模型缝合篇.md",
+    DOCS / "10-第一章-创新点定稿（v8-RGGate与v11-A03all）.md",
 ]
 
 NME_COLUMNS = (
@@ -45,6 +46,7 @@ NME_COLUMNS = (
     # 第 6 轮加的：5-seed 配对检验表（runs/r2_eval/s8_5seed_pertest.csv）、
     # 逐图胜率与 K0~K6 逐点表（s8_5seed_extra.csv）、open 幅度体检表（s8_open_stats.csv）
     "e120_mean", "e120_std", "s8_mean", "s8_std", "delta_pct_mean", "t_p", "wilcoxon_p",
+    "orig_mean", "zero_mean", "orig_nme", "zero_nme",  # A11 深度置零原始/置零 NME
     "win_rate_pct", "wins_s8", "losses_s8",
     "tanh_alpha_mean", "tanh_alpha_min", "tanh_alpha_max", "tanh_alpha_absmax", "amp",
     *(f"k{i}_px_e120" for i in range(7)),
@@ -96,6 +98,14 @@ NME_COLUMNS = (
     # 第 14 轮加的：空洞退化压力测试（r14_hole_stress_agg.csv / _sumrmary / _keypoints / _winrate）
     "k3_px", "k3_mean", "mean_diff", "median", "n_image_means",
     "hits_min", "hits_max", "avg_nme_all",
+    # A11 定稿：v8 腹部消融、v11 手背 12 seed 汇总（collect_a11.py）
+    "cand_mean", "cand_std", "rgbd_mean", "rgbd_std", "rgb_mean", "rgb_std",
+    "delta_rgbd_pct", "delta_rgb_pct", "wins_rgbd", "wins_rgb",
+    "p_rgbd_t", "p_rgbd_wilcoxon", "p_rgb_t", "p_rgb_wilcoxon",
+    "rggate_mean", "rggate_std", "delta_rggate_pct", "wins_rggate", "p_rggate_t",
+    "full_hit_seeds", "n_seeds",
+    # A11 算力账本（bench_a11.py -> runs/a11_ch1_freeze/cost.csv）
+    "graph_ms_median", "graph_ms_min", "graph_ms_max", "graph_fps",
 )
 SKIP_LINE_HINTS = ("python", ".venv", "clip(", "http", "runs/", "train_weight/",
                    "相关系数", "秩相关", "Spearman", "Pearson", "R²",
@@ -257,9 +267,12 @@ def collect_nme() -> set[float]:
                 if raw in (None, ""):
                     continue
                 try:
-                    values.add(float(raw))
+                    value = float(raw)
                 except ValueError:
                     continue
+                # 汇总表的 p 值列在无方差/全零深度等情形会是 nan；nan 不是真值，跳过。
+                if value == value:
+                    values.add(value)
             # 有的表把数值放在无名列，只认 nme 相关列，避免误收
     return values
 
